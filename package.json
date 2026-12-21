@@ -1,0 +1,24 @@
+{
+  "name": "mcp-oauth21-starter",
+  "version": "1.0.0",
+  "description": "Zero-dependency OAuth 2.1 (PKCE S256 + RFC 9728) Streamable HTTP MCP server starter for Node 22 and Cloudflare Workers.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "ActionBridge Labs <yibai2175@gmail.com>",
+  "homepage": "https://github.com/yibai2175-ai/mcp-oauth21-starter",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yibai2175-ai/mcp-oauth21-starter.git"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node node-server/server.mjs",
+    "test": "node test/selftest.mjs",
+    "check:node": "node --check node-server/server.mjs",
+    "check:worker": "node --experimental-strip-types --check cloudflare-worker/src/index.ts",
+    "check": "npm run check:node && npm run check:worker"
+  }
+}

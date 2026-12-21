@@ -1,0 +1,188 @@
+# mcp-oauth21-starter
+
+**Zero-dependency OAuth 2.1 (PKCE `S256` + RFC 9728) Streamable HTTP MCP server starter for Node 22 & Cloudflare Workers.**
+
+Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK bloat, or mystery middleware. Includes a **real, working, read-only Hacker News / Algolia JSON API server** (`hn_search_stories`, `hn_get_story_comments`, `hn_front_page`) ready for Claude Code, Cursor, Gemini, and ChatGPT MCP clients.
+
+- **License:** MIT ([Yibai Studio / ActionBridge Labs](./LICENSE))
+- **Runtime:** Zero npm dependencies — pure Node.js 22+ and Cloudflare Workers Web APIs
+- **Live RFC 9728 Linter (free):** [actionbridge-mcp-hf3mflzhvq-de.a.run.app](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app)
+- **RFC 9728 & OAuth 2.1 Guide:** [yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/](https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/)
+
+---
+
+## Why This Starter Exists
+
+Most remote MCP failures happen before a single tool runs: missing `/.well-known/oauth-protected-resource` metadata, bare `401` responses without `WWW-Authenticate: Bearer resource_metadata=...`, or broken PKCE `S256` verification.
+
+This template gives you a clean, single-file implementation for **both** runtimes:
+
+```text
+mcp-oauth21-starter/
+├── node-server/
+│   ├── server.mjs          # Zero-dependency Node 22 Streamable HTTP /mcp server
+│   └── package.json
+├── cloudflare-worker/
+│   ├── src/index.ts        # Zero-dependency Cloudflare Workers TypeScript server
+│   ├── wrangler.toml
+│   └── package.json
+├── test/
+│   └── selftest.mjs        # Mock-fetch suite (MCP JSON-RPC + RFC 9728 + PKCE S256)
+├── .mcp.json               # Example Cursor / Claude Code HTTP MCP config
+├── SKILL.md                # Agent-ready skill instructions
+├── package.json
+└── LICENSE                 # MIT
+```
+
+---
+
+## Quickstart
+
+### 1. Run Locally on Node.js 22+
+
+```bash
+git clone https://github.com/yibai2175-ai/mcp-oauth21-starter.git
+cd mcp-oauth21-starter
+
+# Public read-only mode (great for testing tools immediately)
+npm start
+```
+
+Server starts at `http://127.0.0.1:8787`:
+
+- `POST /mcp` — Streamable HTTP MCP endpoint
+- `GET /.well-known/oauth-protected-resource` — RFC 9728 metadata
+- `GET /.well-known/oauth-protected-resource/mcp` — Path-aware RFC 9728 alias
+- `GET /health` — Status & tool inventory
+
+### 2. Enable OAuth 2.1 Enforcement (`401 WWW-Authenticate`)
+
+```bash
+REQUIRE_AUTH=1 \
+OAUTH_ISSUER="https://auth.your-domain.com" \
+OAUTH_SCOPE="hn:read" \
+OAUTH_ACCESS_TOKEN="replace-with-local-test-token" \
+npm start
+```
+
+Probe the RFC 9728 challenge:
+
+```bash
+curl -i -X POST http://127.0.0.1:8787/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+```
+
+Response includes:
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="hn-oauth21-starter", resource_metadata="http://127.0.0.1:8787/.well-known/oauth-protected-resource", scope="hn:read"
+```
+
+> **Production note:** `OAUTH_ACCESS_TOKEN` is included for local smoke tests and CI. Pass a custom `verifyToken` callback (or wire JWKS JWT validation / RFC 7662 introspection) before exposing private data.
+
+### 3. Deploy to Cloudflare Workers
+
+```bash
+cd cloudflare-worker
+npx wrangler dev      # Local Workers runtime
+npx wrangler deploy   # Edge deploy
+```
+
+To enforce auth in production:
+
+```bash
+npx wrangler secret put OAUTH_ACCESS_TOKEN
+# Then set REQUIRE_AUTH = "1" and OAUTH_ISSUER in wrangler.toml
+```
+
+### 4. Connect Claude Code or Cursor
+
+**Claude Code (`claude mcp add`):**
+
+```bash
+claude mcp add --transport http hn-oauth21-starter http://127.0.0.1:8787/mcp
+```
+
+**Cursor / `.mcp.json` (included at repo root):**
+
+```json
+{
+  "mcpServers": {
+    "hn-oauth21-starter": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp"
+    }
+  }
+}
+```
+
+### 5. Run the Self-Test Suite
+
+```bash
+npm run check   # Syntax check Node (.mjs) and Worker (.ts via --experimental-strip-types)
+npm test        # Offline mock-fetch suite covering MCP JSON-RPC, RFC 9728, 401, and PKCE S256
+```
+
+---
+
+## Included Tools (Hacker News Public JSON API)
+
+All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHint: false`) and call `https://hn.algolia.com/api/v1/` with zero API keys required.
+
+| Tool | Required | Optional Parameters | Description |
+| :--- | :--- | :--- | :--- |
+| `hn_search_stories` | `query` | `hits_per_page` (1–25), `sort_by` (`relevance` \| `date`), `min_points` | Search Hacker News stories with points, comments, author, and URLs. |
+| `hn_get_story_comments` | `story_id` | `limit` (1–50), `max_depth` (1–5) | Fetch a story and flattened comment tree with stripped HTML and truncation. |
+| `hn_front_page` | *(none)* | `hits_per_page` (1–30) | Retrieve current Hacker News front-page stories. |
+
+---
+
+## RFC 9728 & OAuth 2.1 Compliance Checklist
+
+- [x] **Streamable HTTP `/mcp`** supporting `initialize`, `notifications/initialized` (`202 Accepted`), `ping`, `tools/list`, `tools/call`, and batch JSON-RPC arrays
+- [x] **RFC 9728 Discovery** at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`
+- [x] **`authorization_servers`, `resource`, `scopes_supported`, `bearer_methods_supported: ["header"]`** included in metadata JSON
+- [x] **RFC 9728 `401 WWW-Authenticate`** challenge returning `resource_metadata="..."` on missing tokens and `error="invalid_token"` on rejected tokens
+- [x] **PKCE `S256` (RFC 7636)** helpers exported in both runtimes (`createPkcePair`, `computePkceChallengeS256`, `verifyPkceS256`) using Web Crypto SHA-256 and constant-time equality
+- [x] **CORS preflight & exposed headers** (`WWW-Authenticate`, `Mcp-Session-Id`)
+- [x] **Strict input bounds** (`hits_per_page`, `story_id`, `max_depth`) and `additionalProperties: false` JSON Schemas
+- [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector
+
+Want to audit your own server or OpenAPI spec automatically? Run it through the [Free Live RFC 9728 Diagnostic Linter](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app).
+
+---
+
+## Environment Variables
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `REQUIRE_AUTH` | `0` | Set to `1` (or `true`) to require `Authorization: Bearer <token>` on `/mcp`. |
+| `OAUTH_ISSUER` | `https://auth.example.com` | Authorization Server URL published in `authorization_servers`. |
+| `OAUTH_SCOPE` | `hn:read` | Space-delimited scopes advertised in metadata and `WWW-Authenticate`. |
+| `OAUTH_ACCESS_TOKEN` | *(unset)* | Optional static Bearer token for local/CI testing when `REQUIRE_AUTH=1`. |
+| `MCP_RESOURCE_URL` | `<origin>/mcp` | Override the canonical `resource` identifier in RFC 9728 metadata. |
+| `PUBLIC_ORIGIN` | *(request origin)* | Override the public origin behind a reverse proxy. |
+| `PORT` / `HOST` | `8787` / `127.0.0.1` | Node.js server listen port and bind address. |
+
+---
+
+## From Free Starter to Production SaaS Integrations
+
+Need more than a read-only Hacker News demo? Compare the options below:
+
+| Tier | What You Get | Price | Link |
+| :--- | :--- | :--- | :--- |
+| **Free Diagnostic Linter** | Live 9-check RFC 9728, OAuth 2.1 & OpenAPI blocker scanner | **Free** | [Open Linter](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app) |
+| **This Repo (`mcp-oauth21-starter`)** | MIT Node 22 + Cloudflare Worker starter with live Hacker News API reader, RFC 9728 metadata, `401` gate & PKCE `S256` helpers | **Free (MIT)** | [You're here](https://github.com/yibai2175-ai/mcp-oauth21-starter) |
+| **Pack 06 v2.0 — 8 Production MCP Templates** | Ready-to-deploy OAuth 2.1 templates for **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, and HubSpot** with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v2.0](https://yibai4.gumroad.com/l/wzhtph) |
+| **48h Done-For-You Migration Sprint** | We migrate your Custom GPT / Gemini Gem / static-key OpenAPI tool to a live RFC 9728 OAuth 2.1 Streamable HTTP MCP server in 48 hours | **`$149` fixed** | [Book Sprint](https://yibai4.gumroad.com/l/tzjabr) |
+| **SEO Hub & Technical Guides** | Deep-dives on RFC 9728, `401 WWW-Authenticate`, PKCE `S256`, and remote MCP architecture | **Free** | [Read the Guides](https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/) |
+
+---
+
+## License
+
+MIT — Copyright (c) 2026 **Yibai Studio / ActionBridge Labs**.
+Questions or migration inquiries: `yibai2175@gmail.com`.

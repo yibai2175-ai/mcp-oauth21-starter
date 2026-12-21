@@ -1,0 +1,14 @@
+{
+  "name": "mcp-oauth21-starter-worker",
+  "version": "1.0.0",
+  "description": "Zero-dependency Cloudflare Workers Streamable HTTP MCP server (Hacker News Algolia reader) with RFC 9728 OAuth 2.1 metadata and PKCE S256 helper.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "license": "MIT",
+  "author": "ActionBridge Labs <yibai2175@gmail.com>",
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "check": "node --experimental-strip-types --check src/index.ts"
+  }
+}

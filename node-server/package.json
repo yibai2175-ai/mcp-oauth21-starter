@@ -1,0 +1,17 @@
+{
+  "name": "mcp-oauth21-starter-node",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js 22 Streamable HTTP MCP server (Hacker News Algolia reader) with RFC 9728 OAuth 2.1 metadata and PKCE S256 helper.",
+  "type": "module",
+  "main": "./server.mjs",
+  "license": "MIT",
+  "author": "ActionBridge Labs <yibai2175@gmail.com>",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "start:auth": "REQUIRE_AUTH=1 node server.mjs",
+    "check": "node --check server.mjs"
+  }
+}

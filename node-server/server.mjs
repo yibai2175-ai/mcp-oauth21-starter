@@ -1,0 +1,763 @@
+/**
+ * Zero-dependency Node.js 22 Streamable HTTP MCP Server Starter
+ * Public read-only Hacker News / Algolia JSON API reader with:
+ * - Streamable HTTP /mcp (initialize, notifications/initialized, ping, tools/list, tools/call)
+ * - RFC 9728 Protected Resource Metadata (/.well-known/oauth-protected-resource)
+ * - Configurable OAuth 2.1 Bearer enforcement (REQUIRE_AUTH=1) + 401 WWW-Authenticate
+ * - PKCE S256 (RFC 7636) code challenge generation and constant-time verifier helpers
+ *
+ * License: MIT (Copyright (c) 2026 Yibai Studio / ActionBridge Labs)
+ */
+
+import http from "node:http";
+import { pathToFileURL } from "node:url";
+
+export const SERVER_NAME = "hn-oauth21-starter";
+export const SERVER_VERSION = "1.0.0";
+export const MCP_PROTOCOL_VERSION = "2025-03-26";
+export const HN_API_BASE = "https://hn.algolia.com/api/v1";
+
+const DEFAULT_TIMEOUT_MS = 8000;
+const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB
+const PKCE_VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
+
+export const TOOLS = [
+  {
+    name: "hn_search_stories",
+    title: "Search Hacker News Stories",
+    description:
+      "Search Hacker News stories via the public Algolia JSON API. Returns title, URL, author, points, comment count, and story ID.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["query"],
+      properties: {
+        query: {
+          type: "string",
+          minLength: 1,
+          maxLength: 200,
+          description: "Search keywords (e.g. 'model context protocol' or 'oauth 2.1').",
+        },
+        hits_per_page: {
+          type: "integer",
+          minimum: 1,
+          maximum: 25,
+          default: 10,
+          description: "Maximum number of stories to return (1-25).",
+        },
+        sort_by: {
+          type: "string",
+          enum: ["relevance", "date"],
+          default: "relevance",
+          description: "Sort by relevance (/search) or newest first (/search_by_date).",
+        },
+        min_points: {
+          type: "integer",
+          minimum: 0,
+          description: "Optional minimum story points filter (e.g. 50).",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: "hn_get_story_comments",
+    title: "Get Hacker News Story & Comments",
+    description:
+      "Fetch a Hacker News story and its flattened top comments by numeric story ID from the Algolia items API.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["story_id"],
+      properties: {
+        story_id: {
+          type: "integer",
+          minimum: 1,
+          description: "Numeric Hacker News story objectID.",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          default: 15,
+          description: "Maximum number of flattened comments to return (1-50).",
+        },
+        max_depth: {
+          type: "integer",
+          minimum: 1,
+          maximum: 5,
+          default: 3,
+          description: "Maximum reply nesting depth to traverse (1-5).",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: "hn_front_page",
+    title: "Get Hacker News Front Page",
+    description:
+      "Retrieve the current Hacker News front-page stories from the public Algolia JSON API.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        hits_per_page: {
+          type: "integer",
+          minimum: 1,
+          maximum: 30,
+          default: 15,
+          description: "Maximum number of front-page stories to return (1-30).",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+];
+
+// ---------------------------------------------------------------------------
+// PKCE S256 (RFC 7636) Helpers — Web Crypto compatible
+// ---------------------------------------------------------------------------
+
+/**
+ * Encode raw bytes to unpadded base64url (RFC 4648 Section 5).
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function base64UrlEncode(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Constant-time string equality check to prevent timing side channels.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function timingSafeEqualString(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const encoder = new TextEncoder();
+  const ab = encoder.encode(a);
+  const bb = encoder.encode(b);
+  const len = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < len; i += 1) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+/**
+ * Validate PKCE code_verifier format per RFC 7636 Section 4.1 (43-128 unreserved chars).
+ * @param {string} codeVerifier
+ * @returns {boolean}
+ */
+export function isValidCodeVerifier(codeVerifier) {
+  return typeof codeVerifier === "string" && PKCE_VERIFIER_RE.test(codeVerifier);
+}
+
+/**
+ * Compute RFC 7636 S256 code_challenge = BASE64URL(SHA256(ASCII(code_verifier))).
+ * @param {string} codeVerifier
+ * @returns {Promise<string>}
+ */
+export async function computePkceChallengeS256(codeVerifier) {
+  if (!isValidCodeVerifier(codeVerifier)) {
+    throw new Error("Invalid PKCE code_verifier: must be 43-128 chars from [A-Za-z0-9-._~].");
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+  return base64UrlEncode(new Uint8Array(digest));
+}
+
+/**
+ * Generate a cryptographically random PKCE S256 verifier/challenge pair.
+ * @param {number} [byteLength=32]
+ * @returns {Promise<{codeVerifier: string, codeChallenge: string, codeChallengeMethod: "S256"}>}
+ */
+export async function createPkcePair(byteLength = 32) {
+  const safeLen = Math.max(32, Math.min(96, Math.trunc(byteLength)));
+  const randomBytes = new Uint8Array(safeLen);
+  crypto.getRandomValues(randomBytes);
+  const codeVerifier = base64UrlEncode(randomBytes);
+  const codeChallenge = await computePkceChallengeS256(codeVerifier);
+  return {
+    codeVerifier,
+    codeChallenge,
+    codeChallengeMethod: "S256",
+  };
+}
+
+/**
+ * Verify a PKCE S256 code_verifier against the stored code_challenge using constant-time equality.
+ * @param {string} codeVerifier
+ * @param {string} expectedChallenge
+ * @returns {Promise<boolean>}
+ */
+export async function verifyPkceS256(codeVerifier, expectedChallenge) {
+  if (!isValidCodeVerifier(codeVerifier) || typeof expectedChallenge !== "string" || !expectedChallenge) {
+    return false;
+  }
+  const derived = await computePkceChallengeS256(codeVerifier);
+  return timingSafeEqualString(derived, expectedChallenge);
+}
+
+// ---------------------------------------------------------------------------
+// RFC 9728 Metadata & OAuth 2.1 Bearer Enforcement
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse boolean-like env flags ("1", "true", "yes", "on").
+ * @param {string | undefined} value
+ * @returns {boolean}
+ */
+export function isTruthyEnv(value) {
+  return /^(1|true|yes|on)$/i.test(String(value ?? "").trim());
+}
+
+/**
+ * Build RFC 9728 Protected Resource Metadata document for this MCP server.
+ * @param {string} origin
+ * @param {Record<string, string | undefined>} env
+ */
+export function buildProtectedResourceMetadata(origin, env = process.env) {
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  const issuer = (env.OAUTH_ISSUER || "https://auth.example.com").replace(/\/+$/, "");
+  const scope = (env.OAUTH_SCOPE || "hn:read").trim();
+  const scopes = scope.split(/\s+/).filter(Boolean);
+  const resource = (env.MCP_RESOURCE_URL || `${cleanOrigin}/mcp`).replace(/\/+$/, "");
+  const resourceMetadataUrl = `${cleanOrigin}/.well-known/oauth-protected-resource`;
+
+  return {
+    resource,
+    resource_name: "Hacker News Read-Only MCP Server (ActionBridge Labs Starter)",
+    authorization_servers: [issuer],
+    scopes_supported: scopes.length > 0 ? scopes : ["hn:read"],
+    bearer_methods_supported: ["header"],
+    resource_documentation: "https://github.com/yibai2175-ai/mcp-oauth21-starter",
+    _links: {
+      self: resourceMetadataUrl,
+      rfc9728_guide: "https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/",
+    },
+  };
+}
+
+/**
+ * Build an RFC 9728 / RFC 6750 WWW-Authenticate Bearer challenge header.
+ * @param {string} origin
+ * @param {Record<string, string | undefined>} env
+ * @param {{ error?: string, description?: string }} [detail]
+ * @returns {string}
+ */
+export function buildWwwAuthenticateHeader(origin, env = process.env, detail = {}) {
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  const metadataUrl = `${cleanOrigin}/.well-known/oauth-protected-resource`;
+  const scope = (env.OAUTH_SCOPE || "hn:read").trim() || "hn:read";
+  const parts = [
+    `realm="${SERVER_NAME}"`,
+    `resource_metadata="${metadataUrl}"`,
+    `scope="${scope}"`,
+  ];
+  if (detail.error) {
+    parts.push(`error="${detail.error}"`);
+  }
+  if (detail.description) {
+    const safeDesc = detail.description.replace(/"/g, "'");
+    parts.push(`error_description="${safeDesc}"`);
+  }
+  return `Bearer ${parts.join(", ")}`;
+}
+
+/**
+ * Check Authorization header when REQUIRE_AUTH is enabled.
+ * Production note: swap the static token check with JWKS/JWT verification or RFC 7662 introspection.
+ * @param {string | null | undefined} authHeader
+ * @param {string} origin
+ * @param {Record<string, string | undefined>} env
+ * @param {(token: string, env: Record<string, string | undefined>) => boolean | Promise<boolean>} [verifyToken]
+ */
+export async function checkBearerAuth(authHeader, origin, env = process.env, verifyToken) {
+  if (!isTruthyEnv(env.REQUIRE_AUTH)) {
+    return { ok: true };
+  }
+
+  const header = typeof authHeader === "string" ? authHeader.trim() : "";
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (!match || !match[1].trim()) {
+    return {
+      ok: false,
+      status: 401,
+      wwwAuthenticate: buildWwwAuthenticateHeader(origin, env),
+      body: {
+        error: "unauthorized",
+        error_description: "OAuth 2.1 Bearer token required for /mcp.",
+        resource_metadata: `${origin.replace(/\/+$/, "")}/.well-known/oauth-protected-resource`,
+      },
+    };
+  }
+
+  const token = match[1].trim();
+  let valid = false;
+  if (typeof verifyToken === "function") {
+    valid = Boolean(await verifyToken(token, env));
+  } else if (env.OAUTH_ACCESS_TOKEN) {
+    valid = timingSafeEqualString(token, env.OAUTH_ACCESS_TOKEN);
+  }
+
+  if (!valid) {
+    return {
+      ok: false,
+      status: 401,
+      wwwAuthenticate: buildWwwAuthenticateHeader(origin, env, {
+        error: "invalid_token",
+        description: "Bearer token is invalid or expired.",
+      }),
+      body: {
+        error: "invalid_token",
+        error_description: "Bearer token is invalid or expired.",
+        resource_metadata: `${origin.replace(/\/+$/, "")}/.well-known/oauth-protected-resource`,
+      },
+    };
+  }
+
+  return { ok: true, token };
+}
+
+// ---------------------------------------------------------------------------
+// Hacker News / Algolia Public JSON API Client
+// ---------------------------------------------------------------------------
+
+function clampInt(value, fallback, min, max) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.trunc(num)));
+}
+
+function stripHtml(html) {
+  if (typeof html !== "string" || !html) return "";
+  return html
+    .replace(/<p\s*\/?>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&#x2F;/gi, "/")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function truncate(text, maxLen = 1000) {
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, maxLen - 3)}...`;
+}
+
+function normalizeStoryHit(hit) {
+  const objectID = String(hit?.objectID ?? "");
+  return {
+    id: objectID,
+    title: hit?.title || hit?.story_title || "(untitled)",
+    url: hit?.url || (objectID ? `https://news.ycombinator.com/item?id=${objectID}` : null),
+    hn_url: objectID ? `https://news.ycombinator.com/item?id=${objectID}` : null,
+    author: hit?.author ?? null,
+    points: typeof hit?.points === "number" ? hit.points : 0,
+    num_comments: typeof hit?.num_comments === "number" ? hit.num_comments : 0,
+    created_at: hit?.created_at ?? null,
+  };
+}
+
+async function fetchHnJson(url, fetchFn = globalThis.fetch) {
+  const init = {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      "User-Agent": `${SERVER_NAME}/${SERVER_VERSION}`,
+    },
+  };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    init.signal = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+  }
+  const res = await fetchFn(url, init);
+  if (!res.ok) {
+    throw new Error(`HN Algolia API returned HTTP ${res.status} for ${url}`);
+  }
+  return res.json();
+}
+
+function flattenComments(children, limit, maxDepth) {
+  const out = [];
+  const walk = (nodes, depth) => {
+    if (!Array.isArray(nodes) || depth > maxDepth || out.length >= limit) return;
+    for (const node of nodes) {
+      if (out.length >= limit) break;
+      if (node?.text) {
+        out.push({
+          id: String(node.id ?? ""),
+          author: node.author ?? "[deleted]",
+          depth,
+          created_at: node.created_at ?? null,
+          text: truncate(stripHtml(node.text), 1000),
+        });
+      }
+      if (Array.isArray(node?.children) && node.children.length > 0) {
+        walk(node.children, depth + 1);
+      }
+    }
+  };
+  walk(children, 1);
+  return out;
+}
+
+/**
+ * Execute one of the three Hacker News read-only MCP tools.
+ * @param {string} name
+ * @param {Record<string, unknown>} args
+ * @param {typeof fetch} [fetchFn]
+ */
+export async function executeTool(name, args = {}, fetchFn = globalThis.fetch) {
+  if (name === "hn_search_stories") {
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    if (!query) {
+      throw new Error("Parameter 'query' must be a non-empty string.");
+    }
+    const hitsPerPage = clampInt(args.hits_per_page, 10, 1, 25);
+    const endpoint = args.sort_by === "date" ? "search_by_date" : "search";
+    const params = new URLSearchParams({
+      query,
+      tags: "story",
+      hitsPerPage: String(hitsPerPage),
+    });
+    if (args.min_points !== undefined && args.min_points !== null) {
+      const minPoints = clampInt(args.min_points, 0, 0, 100000);
+      params.set("numericFilters", `points>=${minPoints}`);
+    }
+    const data = await fetchHnJson(`${HN_API_BASE}/${endpoint}?${params.toString()}`, fetchFn);
+    const hits = Array.isArray(data?.hits) ? data.hits.map(normalizeStoryHit) : [];
+    return {
+      query,
+      sort_by: args.sort_by === "date" ? "date" : "relevance",
+      total_hits: typeof data?.nbHits === "number" ? data.nbHits : hits.length,
+      stories: hits,
+    };
+  }
+
+  if (name === "hn_get_story_comments") {
+    const storyId = clampInt(args.story_id, 0, 1, Number.MAX_SAFE_INTEGER);
+    if (storyId < 1) {
+      throw new Error("Parameter 'story_id' must be a positive integer.");
+    }
+    const limit = clampInt(args.limit, 15, 1, 50);
+    const maxDepth = clampInt(args.max_depth, 3, 1, 5);
+    const data = await fetchHnJson(`${HN_API_BASE}/items/${encodeURIComponent(String(storyId))}`, fetchFn);
+    const comments = flattenComments(data?.children ?? [], limit, maxDepth);
+    return {
+      story: {
+        id: String(data?.id ?? storyId),
+        title: data?.title ?? "(untitled)",
+        url: data?.url || `https://news.ycombinator.com/item?id=${storyId}`,
+        hn_url: `https://news.ycombinator.com/item?id=${storyId}`,
+        author: data?.author ?? null,
+        points: typeof data?.points === "number" ? data.points : 0,
+        created_at: data?.created_at ?? null,
+      },
+      comment_count_returned: comments.length,
+      comments,
+    };
+  }
+
+  if (name === "hn_front_page") {
+    const hitsPerPage = clampInt(args.hits_per_page, 15, 1, 30);
+    const params = new URLSearchParams({
+      tags: "front_page",
+      hitsPerPage: String(hitsPerPage),
+    });
+    const data = await fetchHnJson(`${HN_API_BASE}/search?${params.toString()}`, fetchFn);
+    const hits = Array.isArray(data?.hits) ? data.hits.map(normalizeStoryHit) : [];
+    return {
+      count: hits.length,
+      stories: hits,
+    };
+  }
+
+  const err = new Error(`Unknown tool: ${name}`);
+  err.code = -32602;
+  throw err;
+}
+
+// ---------------------------------------------------------------------------
+// JSON-RPC 2.0 / Streamable HTTP MCP Dispatcher
+// ---------------------------------------------------------------------------
+
+function rpcResult(id, result) {
+  return { jsonrpc: "2.0", id, result };
+}
+
+function rpcError(id, code, message, data) {
+  const err = { code, message };
+  if (data !== undefined) err.data = data;
+  return { jsonrpc: "2.0", id: id ?? null, error: err };
+}
+
+/**
+ * Handle a single JSON-RPC 2.0 message. Returns null for notifications.
+ * @param {any} msg
+ * @param {typeof fetch} [fetchFn]
+ */
+export async function handleRpcMessage(msg, fetchFn = globalThis.fetch) {
+  if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    return rpcError(msg?.id ?? null, -32600, "Invalid JSON-RPC 2.0 Request");
+  }
+
+  const hasId = Object.prototype.hasOwnProperty.call(msg, "id") && msg.id !== undefined;
+  const { id, method, params } = msg;
+
+  // Notifications (e.g. notifications/initialized) do not receive a JSON-RPC response body.
+  if (!hasId || method.startsWith("notifications/")) {
+    return null;
+  }
+
+  if (method === "initialize") {
+    return rpcResult(id, {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {
+        tools: { listChanged: false },
+      },
+      serverInfo: {
+        name: SERVER_NAME,
+        version: SERVER_VERSION,
+      },
+      instructions:
+        "Read-only Hacker News tools powered by the public Algolia JSON API. Use hn_front_page, hn_search_stories, or hn_get_story_comments.",
+    });
+  }
+
+  if (method === "ping") {
+    return rpcResult(id, {});
+  }
+
+  if (method === "tools/list") {
+    return rpcResult(id, { tools: TOOLS });
+  }
+
+  if (method === "tools/call") {
+    const toolName = typeof params?.name === "string" ? params.name : "";
+    const toolArgs = params?.arguments && typeof params.arguments === "object" ? params.arguments : {};
+    const exists = TOOLS.some((t) => t.name === toolName);
+    if (!exists) {
+      return rpcError(id, -32602, `Unknown tool: ${toolName}`);
+    }
+    try {
+      const payload = await executeTool(toolName, toolArgs, fetchFn);
+      return rpcResult(id, {
+        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+        structuredContent: payload,
+        isError: false,
+      });
+    } catch (err) {
+      return rpcResult(id, {
+        content: [{ type: "text", text: `Tool error: ${err instanceof Error ? err.message : String(err)}` }],
+        isError: true,
+      });
+    }
+  }
+
+  return rpcError(id, -32601, `Method not found: ${method}`);
+}
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
+  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
+};
+
+function sendJson(res, status, payload, extraHeaders = {}) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    ...CORS_HEADERS,
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function getRequestOrigin(req, env) {
+  if (env.PUBLIC_ORIGIN) return env.PUBLIC_ORIGIN.replace(/\/+$/, "");
+  const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "127.0.0.1:8787")
+    .split(",")[0]
+    .trim();
+  return `${proto}://${host}`;
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(Object.assign(new Error("Payload too large"), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve(raw ? JSON.parse(raw) : null);
+      } catch {
+        reject(Object.assign(new Error("Invalid JSON payload"), { status: 400 }));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+/**
+ * Create the Node.js HTTP server instance.
+ * Accepts optional { env, fetchFn, verifyToken } for easy testing and embedding.
+ */
+export function createMcpServer(options = {}) {
+  const env = options.env || process.env;
+  const fetchFn = options.fetchFn || globalThis.fetch;
+  const verifyToken = options.verifyToken;
+
+  return http.createServer(async (req, res) => {
+    const origin = getRequestOrigin(req, env);
+    const url = new URL(req.url || "/", origin);
+    const method = (req.method || "GET").toUpperCase();
+
+    if (method === "OPTIONS") {
+      res.writeHead(204, CORS_HEADERS);
+      res.end();
+      return;
+    }
+
+    if (
+      method === "GET" &&
+      (url.pathname === "/.well-known/oauth-protected-resource" ||
+        url.pathname === "/.well-known/oauth-protected-resource/mcp")
+    ) {
+      const metadata = buildProtectedResourceMetadata(origin, env);
+      sendJson(res, 200, metadata, { "Cache-Control": "public, max-age=300" });
+      return;
+    }
+
+    if (method === "GET" && url.pathname === "/health") {
+      sendJson(res, 200, {
+        ok: true,
+        service: SERVER_NAME,
+        version: SERVER_VERSION,
+        runtime: "node",
+        require_auth: isTruthyEnv(env.REQUIRE_AUTH),
+        tools: TOOLS.map((t) => t.name),
+      });
+      return;
+    }
+
+    if (url.pathname === "/mcp") {
+      const auth = await checkBearerAuth(req.headers.authorization, origin, env, verifyToken);
+      if (!auth.ok) {
+        sendJson(res, auth.status, auth.body, {
+          "WWW-Authenticate": auth.wwwAuthenticate,
+        });
+        return;
+      }
+
+      if (method !== "POST") {
+        sendJson(
+          res,
+          405,
+          { error: "method_not_allowed", error_description: "Use HTTP POST with JSON-RPC 2.0 payload." },
+          { Allow: "POST, OPTIONS" }
+        );
+        return;
+      }
+
+      let payload;
+      try {
+        payload = await readJsonBody(req);
+      } catch (err) {
+        const status = err?.status || 400;
+        sendJson(res, status, rpcError(null, status === 413 ? -32600 : -32700, err.message));
+        return;
+      }
+
+      if (Array.isArray(payload)) {
+        if (payload.length === 0) {
+          sendJson(res, 400, rpcError(null, -32600, "Empty batch request"));
+          return;
+        }
+        const results = (await Promise.all(payload.map((m) => handleRpcMessage(m, fetchFn)))).filter(
+          (item) => item !== null
+        );
+        if (results.length === 0) {
+          res.writeHead(202, CORS_HEADERS);
+          res.end();
+          return;
+        }
+        sendJson(res, 200, results);
+        return;
+      }
+
+      const result = await handleRpcMessage(payload, fetchFn);
+      if (result === null) {
+        res.writeHead(202, CORS_HEADERS);
+        res.end();
+        return;
+      }
+      sendJson(res, 200, result);
+      return;
+    }
+
+    sendJson(res, 404, {
+      error: "not_found",
+      endpoints: [
+        "POST /mcp",
+        "GET /.well-known/oauth-protected-resource",
+        "GET /.well-known/oauth-protected-resource/mcp",
+        "GET /health",
+      ],
+    });
+  });
+}
+
+const isMainModule =
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isMainModule) {
+  const port = Number(process.env.PORT || 8787);
+  const host = process.env.HOST || "127.0.0.1";
+  const server = createMcpServer();
+  server.listen(port, host, () => {
+    const authMode = isTruthyEnv(process.env.REQUIRE_AUTH) ? "REQUIRED (OAuth 2.1 Bearer)" : "OPEN (read-only demo)";
+    console.log(`[${SERVER_NAME} v${SERVER_VERSION}] listening on http://${host}:${port}`);
+    console.log(`  MCP endpoint : http://${host}:${port}/mcp`);
+    console.log(`  RFC 9728 meta: http://${host}:${port}/.well-known/oauth-protected-resource`);
+    console.log(`  Auth mode    : ${authMode}`);
+  });
+}

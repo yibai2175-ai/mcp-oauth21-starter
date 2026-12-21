@@ -1,0 +1,13 @@
+name = "mcp-oauth21-starter"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Set REQUIRE_AUTH = "1" to enforce Bearer token auth + 401 WWW-Authenticate on /mcp.
+# Keep "0" for quick public read-only testing against the Hacker News Algolia API.
+REQUIRE_AUTH = "0"
+OAUTH_ISSUER = "https://auth.example.com"
+OAUTH_SCOPE = "hn:read"
+# Set secrets via `wrangler secret put OAUTH_ACCESS_TOKEN` (never commit real tokens).
+# For production, replace the token check in src/index.ts with JWKS / introspection validation.
