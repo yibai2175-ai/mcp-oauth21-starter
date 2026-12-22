@@ -1,5 +1,8 @@
 # mcp-oauth21-starter
 
+[![CI](https://github.com/yibai2175-ai/mcp-oauth21-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/yibai2175-ai/mcp-oauth21-starter/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Zero-dependency OAuth 2.1 (PKCE `S256` + RFC 9728) Streamable HTTP MCP server starter for Node 22 & Cloudflare Workers.**
 
 Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK bloat, or mystery middleware. Includes a **real, working, read-only Hacker News / Algolia JSON API server** (`hn_search_stories`, `hn_get_story_comments`, `hn_front_page`) ready for Claude Code, Cursor, Gemini, and ChatGPT MCP clients.
@@ -8,6 +11,14 @@ Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK 
 - **Runtime:** Zero npm dependencies — pure Node.js 22+ and Cloudflare Workers Web APIs
 - **Live RFC 9728 Linter (free):** [actionbridge-mcp-hf3mflzhvq-de.a.run.app](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app)
 - **RFC 9728 & OAuth 2.1 Guide:** [yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/](https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/)
+
+---
+
+## Visual Preview & Case Study
+
+![RFC 9728 Protected Resource Metadata and 401 WWW-Authenticate for Streamable HTTP MCP](https://yibai2175-ai.github.io/assets/devto/fig_5333137.png)
+
+> **See how these checks ship in production:** [48h Stripe Custom GPT to OAuth 2.1 MCP Migration Case Study](https://yibai2175-ai.github.io/case-studies/stripe-gpt-to-mcp-48h/)
 
 ---
 
