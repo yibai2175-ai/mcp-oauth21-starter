@@ -47,7 +47,9 @@ REQUIRE_AUTH=1 OAUTH_ACCESS_TOKEN=demo-token npm start
 
 ## Diagnostics & Production Upgrades
 
-- Free RFC 9728 & OAuth 2.1 Linter: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
+- Live 5-Tab `/playground` (18 tools / 36 presets): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground
+- Free Browser Tools (#23–#26): [RFC 9728 PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT `aud`/PKCE Inspector](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP Migrator](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [307/308 & CORS Simulator](https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/)
 - RFC 9728 Implementation Guide: https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/
-- Pack 06 v6.0 (22 Production MCP Templates / 66 Tools): https://yibai4.gumroad.com/l/wzhtph (`MCP19` for `$19`)
+- Pack 06 `v6.0` (22 Production MCP Templates / 66 Tools): https://yibai4.gumroad.com/l/wzhtph (`$19` w/ `MCP19`, reg. `$29`)
+- All-Access Mega-Bundle `v6.4 Master` (`438` entries, `$135` value): https://yibai4.gumroad.com/l/hrtmnw (`$45` w/ `BUNDLE45`, reg. `$59`)
 - 48h Done-For-You Migration Sprint (`$149` fixed): https://yibai4.gumroad.com/l/tzjabr
