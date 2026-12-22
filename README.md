@@ -174,9 +174,9 @@ Need more than a read-only Hacker News demo? Compare the options below:
 
 | Tier | What You Get | Price | Link |
 | :--- | :--- | :--- | :--- |
-| **Free Diagnostic Linter** | Live 9-check RFC 9728, OAuth 2.1 & OpenAPI blocker scanner | **Free** | [Open Linter](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app) |
+| **Free Diagnostic Linter (`v2.2.0`)** | Live ActionBridge MCP `v2.2.0` (12 tools, 24-model `/lab v6.5`) RFC 9728, OAuth 2.1 & OpenAPI blocker scanner | **Free** | [Open Linter](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app) |
 | **This Repo (`mcp-oauth21-starter`)** | MIT Node 22 + Cloudflare Worker starter with live Hacker News API reader, RFC 9728 metadata, `401` gate & PKCE `S256` helpers | **Free (MIT)** | [You're here](https://github.com/yibai2175-ai/mcp-oauth21-starter) |
-| **Pack 06 v2.0 — 8 Production MCP Templates** | Ready-to-deploy OAuth 2.1 templates for **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, and HubSpot** with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v2.0](https://yibai4.gumroad.com/l/wzhtph) |
+| **Pack 06 v6.0 — 22 Production MCP Templates (66 Tools)** | Ready-to-deploy OAuth 2.1 templates (incl. **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot** & more) with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v6.0](https://yibai4.gumroad.com/l/wzhtph) |
 | **48h Done-For-You Migration Sprint** | We migrate your Custom GPT / Gemini Gem / static-key OpenAPI tool to a live RFC 9728 OAuth 2.1 Streamable HTTP MCP server in 48 hours | **`$149` fixed** | [Book Sprint](https://yibai4.gumroad.com/l/tzjabr) |
 | **SEO Hub & Technical Guides** | Deep-dives on RFC 9728, `401 WWW-Authenticate`, PKCE `S256`, and remote MCP architecture | **Free** | [Read the Guides](https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/) |
 

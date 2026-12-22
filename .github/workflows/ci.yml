@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Syntax check (Node 22 & Cloudflare Worker TS)
+        run: npm run check
+
+      - name: Unit & mock-fetch tests
+        run: npm test
+
+      - name: Offline ESM export smoke check
+        run: |
+          set -euo pipefail
+          node -e "import('./node-server/server.mjs').then(async (m) => { const p = await m.createPkcePair(); if (!(await m.verifyPkceS256(p.codeVerifier, p.codeChallenge))) process.exit(1); if (m.TOOLS.length !== 3) process.exit(1); console.log('node-server ESM smoke OK (3 tools, PKCE S256 verified)'); })"

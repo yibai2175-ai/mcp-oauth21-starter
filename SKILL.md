@@ -49,5 +49,5 @@ REQUIRE_AUTH=1 OAUTH_ACCESS_TOKEN=demo-token npm start
 
 - Free RFC 9728 & OAuth 2.1 Linter: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
 - RFC 9728 Implementation Guide: https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/
-- Pack 06 v2.0 (8 Production MCP Templates): https://yibai4.gumroad.com/l/wzhtph (`MCP19` for `$19`)
+- Pack 06 v6.0 (22 Production MCP Templates / 66 Tools): https://yibai4.gumroad.com/l/wzhtph (`MCP19` for `$19`)
 - 48h Done-For-You Migration Sprint (`$149` fixed): https://yibai4.gumroad.com/l/tzjabr
