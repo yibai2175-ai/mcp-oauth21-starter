@@ -47,9 +47,10 @@ REQUIRE_AUTH=1 OAUTH_ACCESS_TOKEN=demo-token npm start
 
 ## Diagnostics & Production Upgrades
 
-- Live 5-Tab `/playground` (18 tools / 36 presets): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground
-- Free Browser Tools (#23–#26): [RFC 9728 PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT `aud`/PKCE Inspector](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP Migrator](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [307/308 & CORS Simulator](https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/)
+- Live 5-Tab `/playground` (`22` tools / `44` presets + 1-click Markdown Audit Report): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground
+- Glama MCP Connector: https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp
+- Free Browser Tools (`30/30` EN/JP, `60` localized pages, `135` sitemap routes, `60/60` reciprocal `hreflang`): https://yibai2175-ai.github.io/tools/ · [RFC 9728 PRM (#23)](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT `aud`/PKCE (#24)](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [SSE→HTTP (#27)](https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/) · [Readiness Scorecard (#30)](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/)
 - RFC 9728 Implementation Guide: https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/
 - Pack 06 `v6.0` (22 Production MCP Templates / 66 Tools): https://yibai4.gumroad.com/l/wzhtph (`$19` w/ `MCP19`, reg. `$29`)
-- All-Access Mega-Bundle `v6.4 Master` (`438` entries, `$135` value): https://yibai4.gumroad.com/l/hrtmnw (`$45` w/ `BUNDLE45`, reg. `$59`)
+- All-Access Mega-Bundle `v6.4 Master` (`438` entries, `$135` value, `67% OFF`): https://yibai4.gumroad.com/l/hrtmnw (`$45` w/ `BUNDLE45`, reg. `$59`)
 - 48h Done-For-You Migration Sprint (`$149` fixed): https://yibai4.gumroad.com/l/tzjabr

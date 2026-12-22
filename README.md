@@ -9,9 +9,10 @@ Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK 
 
 - **License:** MIT ([Yibai Studio / ActionBridge Labs](./LICENSE))
 - **Runtime:** Zero npm dependencies — pure Node.js 22+ and Cloudflare Workers Web APIs
-- **Live 5-Tab MCP Playground (Zero Key — 18 Tools / 36 Presets):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config) · [Header Auditor](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers) · [Sprint Workbench](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint)
-- **52-Server 2026 Compliance Benchmark:** [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/)
-- **Free Browser Generators (#23–#26):** [RFC 9728 PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT `aud`/PKCE Inspector](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP Migrator](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [307/308 & CORS Simulator](https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/)
+- **Live 5-Tab MCP Playground (Zero Key — 22 Tools / 44 Presets + 1-Click Markdown Audit Report):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config) · [Header Auditor](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers) · [Sprint Workbench](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint)
+- **Glama & Sitemap:** [Glama MCP Connector](https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp) · `135` sitemap routes (`60/60` reciprocal `hreflang`)
+- **52-Server 2026 Compliance Benchmark (snapshot):** [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/)
+- **Free Browser Tools (`30/30` EN/JP, incl. #23–#30):** [PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT `aud`/PKCE](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [SSE→HTTP](https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/) · [Scopes](https://yibai2175-ai.github.io/tools/mcp-oauth-scope-matrix-designer/) · [DCR/CIMD](https://yibai2175-ai.github.io/tools/mcp-dcr-cimd-registration-advisor/) · [Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/)
 
 ---
 
@@ -37,11 +38,12 @@ Why start from a verified RFC 9728 + CORS template? On `2026-12-22` we ran a rea
 | Resource | Link |
 | :--- | :--- |
 | **52-Server 2026 Compliance Benchmark Report** | [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/reports/mcp-2026-compliance-benchmark/) |
-| **Live 5-Tab MCP Playground** (18 tools / 36 presets, token optimizer & config builder) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
-| **Free RFC 9728 PRM / JWT / `stdio`→HTTP / CORS Tools (#23–#26)** | [PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT/PKCE](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [307/308 Simulator](https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/) |
+| **Live 5-Tab MCP Playground** (22 tools / 44 presets + 1-click Markdown Audit Report) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
+| **Glama MCP Connector** | [glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp](https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp) |
+| **Free Browser Tools (`30/30` EN/JP, incl. #23–#30)** | [PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT/PKCE](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [SSE→HTTP](https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/) · [Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/) |
 | **Companion Probe CLI (`--markdown` PR gate)** | [`yibai2175-ai/mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) |
 | **Pack 06 `v6.0` — 22 Production MCP Templates (66 Tools)** | [`$19` w/ `MCP19` (reg. `$29`)](https://yibai4.gumroad.com/l/wzhtph) |
-| **All-Access Mega-Bundle `v6.4 Master`** (`438` entries, `$135` value) | [`$45` w/ `BUNDLE45` (reg. `$59`)](https://yibai4.gumroad.com/l/hrtmnw) |
+| **All-Access Mega-Bundle `v6.4 Master`** (`438` entries, `$135` value, `67% OFF`) | [`$45` w/ `BUNDLE45` (reg. `$59`)](https://yibai4.gumroad.com/l/hrtmnw) |
 | **48h Done-For-You MCP Migration Sprint** | [`$149` fixed](https://yibai4.gumroad.com/l/tzjabr) |
 
 ---
@@ -185,7 +187,7 @@ All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHi
 - [x] **Strict input bounds** (`hits_per_page`, `story_id`, `max_depth`) and `additionalProperties: false` JSON Schemas
 - [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector
 
-Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) or test live in the [5-Tab MCP Playground (18 tools / 36 presets)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
+Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) or test live in the [5-Tab MCP Playground (`22` tools / `44` presets + 1-click Markdown Audit Report)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
 
 ---
 
@@ -211,8 +213,8 @@ Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://githu
 | **Free Starter Pack (`$0+`)** | Colab sampler + MCP audit starter kit + discount codes | **`$0+`** | [Download Free](https://yibai4.gumroad.com/l/adsbb) |
 | **Pack 06 `v6.0` — 22 Production MCP Templates (66 Tools)** | Ready-to-deploy OAuth 2.1 templates (incl. **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot** & more) with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v6.0](https://yibai4.gumroad.com/l/wzhtph) |
 | **48h Done-For-You Migration Sprint** | We migrate your Custom GPT / Gemini Gem / static-key OpenAPI tool to a live RFC 9728 OAuth 2.1 Streamable HTTP MCP server in 48 hours | **`$149` fixed** | [Book Sprint](https://yibai4.gumroad.com/l/tzjabr) |
-| **All-Access Mega-Bundle `v6.4 Master`** | `438` entries — Packs 01–06 (22 MCP Templates / 66 Tools + all STEM Suites) | **`$45` w/ `BUNDLE45`** *(`$135` value, reg. `$59`)* | [Get Bundle v6.4 Master](https://yibai4.gumroad.com/l/hrtmnw) |
-| **27/27 EN/JP Browser Tools & Guides** | PRM generator (#23), JWT/PKCE (#24), `stdio`→HTTP (#25), 307/308 simulator (#26) & more | **Free** | [EN `/tools/`](https://yibai2175-ai.github.io/tools/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/tools/) |
+| **All-Access Mega-Bundle `v6.4 Master`** | `438` entries — Packs 01–06 (22 MCP Templates / 66 Tools + all STEM Suites) | **`$45` w/ `BUNDLE45`** *(`$135` value, `67% OFF`, reg. `$59`)* | [Get Bundle v6.4 Master](https://yibai4.gumroad.com/l/hrtmnw) |
+| **30/30 EN/JP Browser Tools & Guides** | `60` localized pages, `135` sitemap routes (`60/60` reciprocal `hreflang`), incl. #23–#30 ([Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/)) | **Free** | [EN `/tools/`](https://yibai2175-ai.github.io/tools/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/tools/) |
 
 ---
 
