@@ -9,8 +9,9 @@ Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK 
 
 - **License:** MIT ([Yibai Studio / ActionBridge Labs](./LICENSE))
 - **Runtime:** Zero npm dependencies — pure Node.js 22+ and Cloudflare Workers Web APIs
-- **Live RFC 9728 Linter (free):** [actionbridge-mcp-hf3mflzhvq-de.a.run.app](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app)
-- **RFC 9728 & OAuth 2.1 Guide:** [yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/](https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/)
+- **Live 3-Tab MCP Playground (Zero Key):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config)
+- **52-Server 2026 Compliance Benchmark:** [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/)
+- **Free CORS / HTTP 308 / RFC 9728 Middleware Generator:** [yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/](https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/)
 
 ---
 
@@ -22,9 +23,31 @@ Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK 
 
 ---
 
+## 52-Server 2026 MCP Benchmark Findings
+
+Why start from a verified RFC 9728 + CORS template? On `2026-12-22` we ran a read-only probe across **52 live production remote MCP servers** (`40` OAuth RFC 9728 + `12` public endpoints) using [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe):
+
+- **Overall pass rate:** **`228/379` applicable checks PASS (`60.2%`)** · only **`3/52` (`5.8%`)** pass a full **`7/7`** (`WorkOS`, `ActionBridge MCP`, `Firecrawl`).
+- **`44/52` (`84.6%`)** missing `Access-Control-Expose-Headers: Mcp-Session-Id` (`37/40` / `92.5%` among OAuth servers).
+- **`30/52` (`57.7%`)** failing `POST /mcp/` trailing-slash safety (`26/40` / `65.0%` among OAuth servers).
+- **`28/52` (`53.8%`)** failing `OPTIONS` CORS preflight.
+- **`10/40` (`25.0%`)** failing RFC 9728 Protected Resource Metadata (`PRM`) or `401 WWW-Authenticate` challenge.
+- Those top 3 gateway header/routing bugs (`44 + 30 + 28 = 102`) account for **`67.5%` of all `151` failures**.
+
+| Resource | Link |
+| :--- | :--- |
+| **52-Server 2026 Compliance Benchmark Report** | [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/reports/mcp-2026-compliance-benchmark/) |
+| **Live 3-Tab MCP Playground** (12 tools, token optimizer & config builder) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
+| **Free CORS / HTTP 308 / RFC 9728 Middleware Generator** | [yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/](https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/) |
+| **Companion Probe CLI (`--markdown` PR gate)** | [`yibai2175-ai/mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) |
+| **Pack 06 `v6.0` — 22 Production MCP Templates (66 Tools)** | [`$19` w/ `MCP19` (reg. `$29`)](https://yibai4.gumroad.com/l/wzhtph) |
+| **48h Done-For-You MCP Migration Sprint** | [`$149` fixed](https://yibai4.gumroad.com/l/tzjabr) |
+
+---
+
 ## Why This Starter Exists
 
-Most remote MCP failures happen before a single tool runs: missing `/.well-known/oauth-protected-resource` metadata, bare `401` responses without `WWW-Authenticate: Bearer resource_metadata=...`, or broken PKCE `S256` verification.
+Most remote MCP failures happen before a single tool runs: missing `/.well-known/oauth-protected-resource` metadata, bare `401` responses without `WWW-Authenticate: Bearer resource_metadata=...`, omitted `Mcp-Session-Id` expose headers, or broken PKCE `S256` verification.
 
 This template gives you a clean, single-file implementation for **both** runtimes:
 
@@ -38,7 +61,7 @@ mcp-oauth21-starter/
 │   ├── wrangler.toml
 │   └── package.json
 ├── test/
-│   └── selftest.mjs        # Mock-fetch suite (MCP JSON-RPC + RFC 9728 + PKCE S256)
+│   └── selftest.mjs        # Mock-fetch suite (24 checks: JSON-RPC + RFC 9728 + PKCE S256)
 ├── .mcp.json               # Example Cursor / Claude Code HTTP MCP config
 ├── SKILL.md                # Agent-ready skill instructions
 ├── package.json
@@ -133,7 +156,7 @@ claude mcp add --transport http hn-oauth21-starter http://127.0.0.1:8787/mcp
 
 ```bash
 npm run check   # Syntax check Node (.mjs) and Worker (.ts via --experimental-strip-types)
-npm test        # Offline mock-fetch suite covering MCP JSON-RPC, RFC 9728, 401, and PKCE S256
+npm test        # Offline mock-fetch suite (24/24 tests: MCP JSON-RPC, RFC 9728, 401, PKCE S256)
 ```
 
 ---
@@ -144,9 +167,9 @@ All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHi
 
 | Tool | Required | Optional Parameters | Description |
 | :--- | :--- | :--- | :--- |
-| `hn_search_stories` | `query` | `hits_per_page` (1–25), `sort_by` (`relevance` \| `date`), `min_points` | Search Hacker News stories with points, comments, author, and URLs. |
-| `hn_get_story_comments` | `story_id` | `limit` (1–50), `max_depth` (1–5) | Fetch a story and flattened comment tree with stripped HTML and truncation. |
-| `hn_front_page` | *(none)* | `hits_per_page` (1–30) | Retrieve current Hacker News front-page stories. |
+| `hn_search_stories` | `query` | `hits_per_page` (1-25), `sort_by` (`relevance` \| `date`), `min_points` | Search Hacker News stories with points, comments, author, and URLs. |
+| `hn_get_story_comments` | `story_id` | `limit` (1-50), `max_depth` (1-5) | Fetch a story and flattened comment tree with stripped HTML and truncation. |
+| `hn_front_page` | *(none)* | `hits_per_page` (1-30) | Retrieve current Hacker News front-page stories. |
 
 ---
 
@@ -161,7 +184,7 @@ All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHi
 - [x] **Strict input bounds** (`hits_per_page`, `story_id`, `max_depth`) and `additionalProperties: false` JSON Schemas
 - [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector
 
-Want to audit your own server or OpenAPI spec automatically? Run it through the [Free Live RFC 9728 Diagnostic Linter](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app).
+Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) or test live in the [3-Tab MCP Playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
 
 ---
 
@@ -181,31 +204,14 @@ Want to audit your own server or OpenAPI spec automatically? Run it through the 
 
 ## From Free Starter to Production SaaS Integrations
 
-Need more than a read-only Hacker News demo? Compare the options below:
-
 | Tier | What You Get | Price | Link |
 | :--- | :--- | :--- | :--- |
-| **Free Diagnostic Linter (`v2.2.0`)** | Live ActionBridge MCP `v2.2.0` (12 tools, 24-model `/lab v6.5`) RFC 9728, OAuth 2.1 & OpenAPI blocker scanner | **Free** | [Open Linter](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app) |
 | **This Repo (`mcp-oauth21-starter`)** | MIT Node 22 + Cloudflare Worker starter with live Hacker News API reader, RFC 9728 metadata, `401` gate & PKCE `S256` helpers | **Free (MIT)** | [You're here](https://github.com/yibai2175-ai/mcp-oauth21-starter) |
-| **Pack 06 v6.0 — 22 Production MCP Templates (66 Tools)** | Ready-to-deploy OAuth 2.1 templates (incl. **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot** & more) with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v6.0](https://yibai4.gumroad.com/l/wzhtph) |
+| **Free Starter Pack (`$0+`)** | Colab sampler + MCP audit starter kit + discount codes | **`$0+`** | [Download Free](https://yibai4.gumroad.com/l/adsbb) |
+| **Pack 06 `v6.0` — 22 Production MCP Templates (66 Tools)** | Ready-to-deploy OAuth 2.1 templates (incl. **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot** & more) with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v6.0](https://yibai4.gumroad.com/l/wzhtph) |
 | **48h Done-For-You Migration Sprint** | We migrate your Custom GPT / Gemini Gem / static-key OpenAPI tool to a live RFC 9728 OAuth 2.1 Streamable HTTP MCP server in 48 hours | **`$149` fixed** | [Book Sprint](https://yibai4.gumroad.com/l/tzjabr) |
-| **SEO Hub & Technical Guides** | Deep-dives on RFC 9728, `401 WWW-Authenticate`, PKCE `S256`, and remote MCP architecture | **Free** | [Read the Guides](https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/) |
-
----
-
-## Live Playground & 40-Server 2026 Benchmark
-
-Test real Streamable HTTP MCP workflows and inspect live compliance findings across **40 remote MCP servers** (`28` OAuth, `12` public):
-
-- **Empirical Headline Stats (2026-12-22):** **`182/286` applicable checks PASS (`63.6%`)** · **`3/40` (`7.5%`) perfect `7/7`** (`ActionBridge MCP`, `WorkOS`, `Firecrawl`) · **`34/40` (`85.0%`)** missing `Access-Control-Expose-Headers: Mcp-Session-Id` · **`23/40` (`57.5%`)** failing `OPTIONS` CORS preflight · **`22/40` (`55.0%`)** failing `/mcp/` trailing-slash safety · **`5/28` (`17.9%`)** invalid/missing RFC 9728 Protected Resource Metadata · **`7/14` (`50.0%`)** failing invalid JSON-RPC `-32600` · **`13,206 / 55,767` est. tokens saveable (`23.7%`)** in the 10-public-server token-budget subset (mean guard score `66.2/100`, median `72.0/100`).
-
-| Resource | Link |
-| :--- | :--- |
-| **Live 12-Tool MCP Playground** (zero API key) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
-| **40-Server 2026 Compliance Benchmark Report** | [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) |
-| **Free CORS / HTTP 308 / RFC 9728 Middleware Generator** | [yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/](https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/) |
-| **Pack 06 — Production MCP & OAuth 2.1 Server Kit** | [yibai4.gumroad.com/l/wzhtph](https://yibai4.gumroad.com/l/wzhtph) |
-| **48h Done-For-You MCP Migration Sprint** | [yibai4.gumroad.com/l/tzjabr](https://yibai4.gumroad.com/l/tzjabr) |
+| **All-Access Mega-Bundle `v5.0`** | Packs 01–06 (22 MCP Templates / 66 Tools + all STEM Suites) | **`$45` w/ `BUNDLE45`** *(reg. `$59`)* | [Get Bundle v5.0](https://yibai4.gumroad.com/l/hrtmnw) |
+| **20/20 EN/JP Browser Tools & Guides** | Middleware generator, RFC 9728 generator, PKCE `S256`, schema diff & security scanner | **Free** | [EN `/tools/`](https://yibai2175-ai.github.io/tools/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/tools/) |
 
 ---
 
