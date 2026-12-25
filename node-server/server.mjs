@@ -582,17 +582,88 @@ export async function handleRpcMessage(msg, fetchFn = globalThis.fetch) {
   return rpcError(id, -32601, `Method not found: ${method}`);
 }
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+export const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
+  "https://claude.ai",
+  "https://chatgpt.com",
+]);
+
+const BASE_CORS_HEADERS = Object.freeze({
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
   "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
-};
+});
 
-function sendJson(res, status, payload, extraHeaders = {}) {
+/**
+ * Parse comma-separated ALLOWED_ORIGINS env value into normalized origin strings.
+ * Returns null when unset/empty (default open wildcard mode).
+ * @param {string | undefined | null} rawValue
+ * @returns {string[] | null}
+ */
+export function parseAllowedOrigins(rawValue) {
+  if (rawValue === undefined || rawValue === null) return null;
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) return null;
+  const list = trimmed
+    .split(",")
+    .map((entry) => entry.trim().replace(/\/+$/, "").toLowerCase())
+    .filter(Boolean);
+  return list.length > 0 ? list : null;
+}
+
+/**
+ * Resolve CORS headers for a request Origin against optional env.ALLOWED_ORIGINS.
+ * Always exposes WWW-Authenticate and Mcp-Session-Id.
+ * @param {string | undefined | null} requestOrigin
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function resolveCorsHeaders(requestOrigin, env = {}) {
+  const allowList = parseAllowedOrigins(env.ALLOWED_ORIGINS);
+  if (!allowList || allowList.includes("*")) {
+    return {
+      allowed: true,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        ...BASE_CORS_HEADERS,
+      },
+    };
+  }
+
+  const trimmedOrigin = typeof requestOrigin === "string" ? requestOrigin.trim() : "";
+  if (!trimmedOrigin) {
+    return {
+      allowed: true,
+      headers: {
+        Vary: "Origin",
+        ...BASE_CORS_HEADERS,
+      },
+    };
+  }
+
+  const normalized = trimmedOrigin.replace(/\/+$/, "").toLowerCase();
+  if (allowList.includes(normalized)) {
+    return {
+      allowed: true,
+      headers: {
+        "Access-Control-Allow-Origin": trimmedOrigin,
+        Vary: "Origin",
+        ...BASE_CORS_HEADERS,
+      },
+    };
+  }
+
+  return {
+    allowed: false,
+    headers: {
+      Vary: "Origin",
+      ...BASE_CORS_HEADERS,
+    },
+  };
+}
+
+function sendJson(res, status, payload, extraHeaders = {}, corsHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
-    ...CORS_HEADERS,
+    ...corsHeaders,
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     ...extraHeaders,
@@ -647,9 +718,23 @@ export function createMcpServer(options = {}) {
     const origin = getRequestOrigin(req, env);
     const url = new URL(req.url || "/", origin);
     const method = (req.method || "GET").toUpperCase();
+    const cors = resolveCorsHeaders(req.headers.origin, env);
 
     if (method === "OPTIONS") {
-      res.writeHead(204, CORS_HEADERS);
+      if (!cors.allowed) {
+        sendJson(
+          res,
+          403,
+          {
+            error: "origin_not_allowed",
+            error_description: "Origin is not permitted by ALLOWED_ORIGINS.",
+          },
+          {},
+          cors.headers
+        );
+        return;
+      }
+      res.writeHead(204, cors.headers);
       res.end();
       return;
     }
@@ -660,28 +745,65 @@ export function createMcpServer(options = {}) {
         url.pathname === "/.well-known/oauth-protected-resource/mcp")
     ) {
       const metadata = buildProtectedResourceMetadata(origin, env);
-      sendJson(res, 200, metadata, { "Cache-Control": "public, max-age=300" });
+      sendJson(res, 200, metadata, { "Cache-Control": "public, max-age=300" }, cors.headers);
       return;
     }
 
     if (method === "GET" && url.pathname === "/health") {
-      sendJson(res, 200, {
-        ok: true,
-        service: SERVER_NAME,
-        version: SERVER_VERSION,
-        runtime: "node",
-        require_auth: isTruthyEnv(env.REQUIRE_AUTH),
-        tools: TOOLS.map((t) => t.name),
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          service: SERVER_NAME,
+          version: SERVER_VERSION,
+          runtime: "node",
+          require_auth: isTruthyEnv(env.REQUIRE_AUTH),
+          tools: TOOLS.map((t) => t.name),
+        },
+        {},
+        cors.headers
+      );
+      return;
+    }
+
+    // Canonical relative 308 redirect for trailing-slash /mcp/ — prevents HTTPS->HTTP downgrade behind proxies.
+    if (/^\/mcp\/+$/.test(url.pathname)) {
+      res.writeHead(308, {
+        ...cors.headers,
+        Location: "/mcp",
+        "Cache-Control": "no-store",
       });
+      res.end();
       return;
     }
 
     if (url.pathname === "/mcp") {
+      if (!cors.allowed) {
+        sendJson(
+          res,
+          403,
+          {
+            error: "origin_not_allowed",
+            error_description: "Origin is not permitted by ALLOWED_ORIGINS.",
+          },
+          {},
+          cors.headers
+        );
+        return;
+      }
+
       const auth = await checkBearerAuth(req.headers.authorization, origin, env, verifyToken);
       if (!auth.ok) {
-        sendJson(res, auth.status, auth.body, {
-          "WWW-Authenticate": auth.wwwAuthenticate,
-        });
+        sendJson(
+          res,
+          auth.status,
+          auth.body,
+          {
+            "WWW-Authenticate": auth.wwwAuthenticate,
+          },
+          cors.headers
+        );
         return;
       }
 
@@ -690,7 +812,8 @@ export function createMcpServer(options = {}) {
           res,
           405,
           { error: "method_not_allowed", error_description: "Use HTTP POST with JSON-RPC 2.0 payload." },
-          { Allow: "POST, OPTIONS" }
+          { Allow: "POST, OPTIONS" },
+          cors.headers
         );
         return;
       }
@@ -700,46 +823,52 @@ export function createMcpServer(options = {}) {
         payload = await readJsonBody(req);
       } catch (err) {
         const status = err?.status || 400;
-        sendJson(res, status, rpcError(null, status === 413 ? -32600 : -32700, err.message));
+        sendJson(res, status, rpcError(null, status === 413 ? -32600 : -32700, err.message), {}, cors.headers);
         return;
       }
 
       if (Array.isArray(payload)) {
         if (payload.length === 0) {
-          sendJson(res, 400, rpcError(null, -32600, "Empty batch request"));
+          sendJson(res, 400, rpcError(null, -32600, "Empty batch request"), {}, cors.headers);
           return;
         }
         const results = (await Promise.all(payload.map((m) => handleRpcMessage(m, fetchFn)))).filter(
           (item) => item !== null
         );
         if (results.length === 0) {
-          res.writeHead(202, CORS_HEADERS);
+          res.writeHead(202, cors.headers);
           res.end();
           return;
         }
-        sendJson(res, 200, results);
+        sendJson(res, 200, results, {}, cors.headers);
         return;
       }
 
       const result = await handleRpcMessage(payload, fetchFn);
       if (result === null) {
-        res.writeHead(202, CORS_HEADERS);
+        res.writeHead(202, cors.headers);
         res.end();
         return;
       }
-      sendJson(res, 200, result);
+      sendJson(res, 200, result, {}, cors.headers);
       return;
     }
 
-    sendJson(res, 404, {
-      error: "not_found",
-      endpoints: [
-        "POST /mcp",
-        "GET /.well-known/oauth-protected-resource",
-        "GET /.well-known/oauth-protected-resource/mcp",
-        "GET /health",
-      ],
-    });
+    sendJson(
+      res,
+      404,
+      {
+        error: "not_found",
+        endpoints: [
+          "POST /mcp",
+          "GET /.well-known/oauth-protected-resource",
+          "GET /.well-known/oauth-protected-resource/mcp",
+          "GET /health",
+        ],
+      },
+      {},
+      cors.headers
+    );
   });
 }
 

@@ -6,6 +6,7 @@
  * 3. RFC 9728 Protected Resource Metadata (/.well-known/oauth-protected-resource & /mcp alias)
  * 4. OAuth 2.1 401 WWW-Authenticate challenge when REQUIRE_AUTH=1 (missing token, invalid token, valid token)
  * 5. PKCE S256 (RFC 7636) including Appendix B official test vector, round-trip, and negative cases
+ * 6. Wave 47 probe hardening: trailing-slash 308 relative Location (/mcp), browser Origin allowlist (claude.ai, chatgpt.com), and Access-Control-Expose-Headers (WWW-Authenticate, Mcp-Session-Id)
  *
  * Run: node test/selftest.mjs
  */
@@ -13,12 +14,14 @@
 import assert from "node:assert/strict";
 import {
   createMcpServer,
+  DEFAULT_ALLOWED_ORIGINS as nodeDefaultAllowedOrigins,
   createPkcePair as nodeCreatePkcePair,
   computePkceChallengeS256 as nodeComputePkce,
   verifyPkceS256 as nodeVerifyPkce,
 } from "../node-server/server.mjs";
 import {
   handleWorkerRequest,
+  DEFAULT_ALLOWED_ORIGINS as workerDefaultAllowedOrigins,
   createPkcePair as workerCreatePkcePair,
   computePkceChallengeS256 as workerComputePkce,
   verifyPkceS256 as workerVerifyPkce,
@@ -169,10 +172,50 @@ async function runProtocolSuite(label, sendRequest, origin, getMockCalls) {
     }
   });
 
-  await test(`${label}: OPTIONS /mcp exposes WWW-Authenticate via CORS`, async () => {
-    const res = await sendRequest("OPTIONS", "/mcp");
+  await test(`${label}: OPTIONS /mcp exposes WWW-Authenticate and Mcp-Session-Id via CORS`, async () => {
+    const res = await sendRequest("OPTIONS", "/mcp", undefined, { Origin: "https://claude.ai" });
     assert.equal(res.status, 204);
-    assert.match(res.headers.get("access-control-expose-headers") || "", /WWW-Authenticate/i);
+    const expose = res.headers.get("access-control-expose-headers") || "";
+    assert.match(expose, /WWW-Authenticate/i);
+    assert.match(expose, /Mcp-Session-Id/i);
+  });
+
+  await test(`${label}: HTTPS_DOWNGRADE_REDIRECT: PASS — /mcp/ returns 308 relative /mcp`, async () => {
+    for (const trailingPath of ["/mcp/", "/mcp//"]) {
+      const res = await sendRequest(
+        "POST",
+        trailingPath,
+        { jsonrpc: "2.0", id: 99, method: "ping" },
+        { "X-Forwarded-Proto": "http" }
+      );
+      assert.equal(res.status, 308, `${trailingPath} must return 308`);
+      const location = res.headers.get("location") || "";
+      assert.equal(location, "/mcp", `${trailingPath} must redirect to relative /mcp`);
+      assert.equal(/^http:\/\//i.test(location), false, "must never downgrade to http://");
+      const resolved = new URL(location, `https://mcp.example.com${trailingPath}`).toString();
+      assert.equal(resolved, "https://mcp.example.com/mcp");
+      const expose = res.headers.get("access-control-expose-headers") || "";
+      assert.match(expose, /Mcp-Session-Id/i);
+      assert.match(expose, /WWW-Authenticate/i);
+    }
+  });
+
+  await test(`${label}: BROWSER_ORIGIN_BLOCKED: PASS — claude.ai and chatgpt.com allowed`, async () => {
+    const noOriginRes = await sendRequest("POST", "/mcp", { jsonrpc: "2.0", id: 97, method: "ping" });
+    assert.equal(noOriginRes.status, 200);
+    for (const browserOrigin of ["https://claude.ai", "https://chatgpt.com"]) {
+      const res = await sendRequest(
+        "POST",
+        "/mcp",
+        { jsonrpc: "2.0", id: 98, method: "ping" },
+        { Origin: browserOrigin }
+      );
+      assert.notEqual(res.status, 403, `${browserOrigin} must not be blocked with 403`);
+      assert.equal(res.status, 200);
+      const expose = res.headers.get("access-control-expose-headers") || "";
+      assert.match(expose, /Mcp-Session-Id/i);
+      assert.match(expose, /WWW-Authenticate/i);
+    }
   });
 
   await test(`${label}: MCP initialize, notifications/initialized (202), ping`, async () => {
@@ -333,6 +376,54 @@ async function runAuthSuite(label, sendRequest, origin, validToken) {
   });
 }
 
+async function runAllowlistSuite(label, sendRequest, defaultOrigins) {
+  await test(`${label}: DEFAULT_ALLOWED_ORIGINS includes claude.ai and chatgpt.com`, async () => {
+    assert.ok(defaultOrigins.includes("https://claude.ai"));
+    assert.ok(defaultOrigins.includes("https://chatgpt.com"));
+  });
+
+  await test(`${label}: ALLOWED_ORIGINS allows claude.ai/chatgpt.com and blocks unknown Origin with 403`, async () => {
+    for (const browserOrigin of ["https://claude.ai", "https://chatgpt.com"]) {
+      const optRes = await sendRequest("OPTIONS", "/mcp", undefined, { Origin: browserOrigin });
+      assert.equal(optRes.status, 204, `OPTIONS ${browserOrigin}`);
+      assert.equal(optRes.headers.get("access-control-allow-origin"), browserOrigin);
+      assert.match(optRes.headers.get("vary") || "", /Origin/i);
+      const optExpose = optRes.headers.get("access-control-expose-headers") || "";
+      assert.match(optExpose, /Mcp-Session-Id/i);
+      assert.match(optExpose, /WWW-Authenticate/i);
+
+      const postRes = await sendRequest(
+        "POST",
+        "/mcp",
+        { jsonrpc: "2.0", id: 101, method: "ping" },
+        { Origin: browserOrigin }
+      );
+      assert.equal(postRes.status, 200, `POST ${browserOrigin}`);
+      assert.equal(postRes.headers.get("access-control-allow-origin"), browserOrigin);
+      assert.match(postRes.headers.get("vary") || "", /Origin/i);
+    }
+
+    const noOriginRes = await sendRequest("POST", "/mcp", { jsonrpc: "2.0", id: 102, method: "ping" });
+    assert.equal(noOriginRes.status, 200);
+
+    const blockedOpt = await sendRequest("OPTIONS", "/mcp", undefined, { Origin: "https://evil.example" });
+    assert.equal(blockedOpt.status, 403);
+    assert.equal(blockedOpt.headers.get("access-control-allow-origin"), null);
+
+    const blockedPost = await sendRequest(
+      "POST",
+      "/mcp",
+      { jsonrpc: "2.0", id: 103, method: "ping" },
+      { Origin: "https://evil.example" }
+    );
+    assert.equal(blockedPost.status, 403);
+    assert.equal(blockedPost.headers.get("access-control-allow-origin"), null);
+
+    const metaRes = await sendRequest("GET", "/.well-known/oauth-protected-resource");
+    assert.equal(metaRes.status, 200);
+  });
+}
+
 async function main() {
   // 1. PKCE S256 tests on both runtimes
   await runPkceTests("node", nodeCreatePkcePair, nodeComputePkce, nodeVerifyPkce);
@@ -356,6 +447,7 @@ async function main() {
     const sendNode = (method, path, body, headers = {}) =>
       fetch(`${openOrigin}${path}`, {
         method,
+        redirect: "manual",
         headers: {
           ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
           ...headers,
@@ -384,6 +476,7 @@ async function main() {
     const sendNodeAuth = (method, path, body, headers = {}) =>
       fetch(`${authOrigin}${path}`, {
         method,
+        redirect: "manual",
         headers: {
           ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
           ...headers,
@@ -395,7 +488,33 @@ async function main() {
     await new Promise((resolve) => authServer.close(resolve));
   }
 
-  // 4. Cloudflare Worker handler (open mode)
+  // 4. Node 22 HTTP server (explicit ALLOWED_ORIGINS allowlist)
+  const allowlistServer = createMcpServer({
+    env: {
+      REQUIRE_AUTH: "0",
+      ALLOWED_ORIGINS: "https://claude.ai,https://chatgpt.com",
+    },
+    fetchFn: nodeMock.fetchFn,
+  });
+  await new Promise((resolve) => allowlistServer.listen(0, "127.0.0.1", resolve));
+  const allowlistOrigin = `http://127.0.0.1:${allowlistServer.address().port}`;
+  try {
+    const sendNodeAllowlist = (method, path, body, headers = {}) =>
+      fetch(`${allowlistOrigin}${path}`, {
+        method,
+        redirect: "manual",
+        headers: {
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...headers,
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    await runAllowlistSuite("node", sendNodeAllowlist, nodeDefaultAllowedOrigins);
+  } finally {
+    await new Promise((resolve) => allowlistServer.close(resolve));
+  }
+
+  // 5. Cloudflare Worker handler (open mode)
   const workerMock = createMockHnFetch();
   const workerOrigin = "https://hn-mcp.example.workers.dev";
   const sendWorkerOpen = (method, path, body, headers = {}) =>
@@ -417,7 +536,7 @@ async function main() {
     );
   await runProtocolSuite("worker", sendWorkerOpen, workerOrigin, () => workerMock.calls);
 
-  // 5. Cloudflare Worker handler (REQUIRE_AUTH=1)
+  // 6. Cloudflare Worker handler (REQUIRE_AUTH=1)
   const sendWorkerAuth = (method, path, body, headers = {}) =>
     handleWorkerRequest(
       new Request(`${workerOrigin}${path}`, {
@@ -437,6 +556,25 @@ async function main() {
       { fetchFn: workerMock.fetchFn }
     );
   await runAuthSuite("worker", sendWorkerAuth, workerOrigin, testToken);
+
+  // 7. Cloudflare Worker handler (explicit ALLOWED_ORIGINS allowlist)
+  const sendWorkerAllowlist = (method, path, body, headers = {}) =>
+    handleWorkerRequest(
+      new Request(`${workerOrigin}${path}`, {
+        method,
+        headers: {
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...headers,
+        },
+        body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+      }),
+      {
+        REQUIRE_AUTH: "0",
+        ALLOWED_ORIGINS: "https://claude.ai,https://chatgpt.com",
+      },
+      { fetchFn: workerMock.fetchFn }
+    );
+  await runAllowlistSuite("worker", sendWorkerAllowlist, workerDefaultAllowedOrigins);
 
   console.log(`\nALL ${passed} TESTS PASSED`);
 }

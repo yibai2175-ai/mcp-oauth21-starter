@@ -23,6 +23,7 @@ export interface Env {
   OAUTH_ACCESS_TOKEN?: string;
   MCP_RESOURCE_URL?: string;
   PUBLIC_ORIGIN?: string;
+  ALLOWED_ORIGINS?: string;
 }
 
 export interface JsonRpcRequest {
@@ -276,7 +277,8 @@ async function checkBearerAuth(
   request: Request,
   origin: string,
   env: Env,
-  verifyToken?: (token: string, env: Env) => boolean | Promise<boolean>
+  verifyToken?: (token: string, env: Env) => boolean | Promise<boolean>,
+  corsHeaders?: Record<string, string>
 ): Promise<{ ok: true } | { ok: false; response: Response }> {
   if (!isTruthyEnv(env.REQUIRE_AUTH)) {
     return { ok: true };
@@ -296,7 +298,8 @@ async function checkBearerAuth(
           resource_metadata: metadataUrl,
         },
         401,
-        { "WWW-Authenticate": buildWwwAuthenticateHeader(origin, env) }
+        { "WWW-Authenticate": buildWwwAuthenticateHeader(origin, env) },
+        corsHeaders
       ),
     };
   }
@@ -324,7 +327,8 @@ async function checkBearerAuth(
             error: "invalid_token",
             description: "Bearer token is invalid or expired.",
           }),
-        }
+        },
+        corsHeaders
       ),
     };
   }
@@ -589,22 +593,85 @@ export async function handleRpcMessage(
   return rpcError(id, -32601, `Method not found: ${req.method}`);
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
+export const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
+  "https://claude.ai",
+  "https://chatgpt.com",
+]);
+
+const BASE_CORS_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
   "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
-};
+});
+
+export function parseAllowedOrigins(rawValue: string | undefined | null): string[] | null {
+  if (rawValue === undefined || rawValue === null) return null;
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) return null;
+  const list = trimmed
+    .split(",")
+    .map((entry) => entry.trim().replace(/\/+$/, "").toLowerCase())
+    .filter(Boolean);
+  return list.length > 0 ? list : null;
+}
+
+export function resolveCorsHeaders(
+  requestOrigin: string | undefined | null,
+  env: Env = {}
+): { allowed: boolean; headers: Record<string, string> } {
+  const allowList = parseAllowedOrigins(env.ALLOWED_ORIGINS);
+  if (!allowList || allowList.includes("*")) {
+    return {
+      allowed: true,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        ...BASE_CORS_HEADERS,
+      },
+    };
+  }
+
+  const trimmedOrigin = typeof requestOrigin === "string" ? requestOrigin.trim() : "";
+  if (!trimmedOrigin) {
+    return {
+      allowed: true,
+      headers: {
+        Vary: "Origin",
+        ...BASE_CORS_HEADERS,
+      },
+    };
+  }
+
+  const normalized = trimmedOrigin.replace(/\/+$/, "").toLowerCase();
+  if (allowList.includes(normalized)) {
+    return {
+      allowed: true,
+      headers: {
+        "Access-Control-Allow-Origin": trimmedOrigin,
+        Vary: "Origin",
+        ...BASE_CORS_HEADERS,
+      },
+    };
+  }
+
+  return {
+    allowed: false,
+    headers: {
+      Vary: "Origin",
+      ...BASE_CORS_HEADERS,
+    },
+  };
+}
 
 function jsonResponse(
   payload: unknown,
   status = 200,
-  extraHeaders: Record<string, string> = {}
+  extraHeaders: Record<string, string> = {},
+  corsHeaders: Record<string, string> = {}
 ): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
-      ...CORS_HEADERS,
+      ...corsHeaders,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       ...extraHeaders,
@@ -621,9 +688,21 @@ export async function handleWorkerRequest(
   const url = new URL(request.url);
   const origin = (env.PUBLIC_ORIGIN || url.origin).replace(/\/+$/, "");
   const method = request.method.toUpperCase();
+  const cors = resolveCorsHeaders(request.headers.get("origin"), env);
 
   if (method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    if (!cors.allowed) {
+      return jsonResponse(
+        {
+          error: "origin_not_allowed",
+          error_description: "Origin is not permitted by ALLOWED_ORIGINS.",
+        },
+        403,
+        {},
+        cors.headers
+      );
+    }
+    return new Response(null, { status: 204, headers: cors.headers });
   }
 
   if (
@@ -631,24 +710,56 @@ export async function handleWorkerRequest(
     (url.pathname === "/.well-known/oauth-protected-resource" ||
       url.pathname === "/.well-known/oauth-protected-resource/mcp")
   ) {
-    return jsonResponse(buildProtectedResourceMetadata(origin, env), 200, {
-      "Cache-Control": "public, max-age=300",
-    });
+    return jsonResponse(
+      buildProtectedResourceMetadata(origin, env),
+      200,
+      { "Cache-Control": "public, max-age=300" },
+      cors.headers
+    );
   }
 
   if (method === "GET" && url.pathname === "/health") {
-    return jsonResponse({
-      ok: true,
-      service: SERVER_NAME,
-      version: SERVER_VERSION,
-      runtime: "cloudflare-worker",
-      require_auth: isTruthyEnv(env.REQUIRE_AUTH),
-      tools: TOOLS.map((t) => t.name),
+    return jsonResponse(
+      {
+        ok: true,
+        service: SERVER_NAME,
+        version: SERVER_VERSION,
+        runtime: "cloudflare-worker",
+        require_auth: isTruthyEnv(env.REQUIRE_AUTH),
+        tools: TOOLS.map((t) => t.name),
+      },
+      200,
+      {},
+      cors.headers
+    );
+  }
+
+  // Canonical relative 308 redirect for trailing-slash /mcp/ — prevents HTTPS->HTTP downgrade behind proxies.
+  if (/^\/mcp\/+$/.test(url.pathname)) {
+    return new Response(null, {
+      status: 308,
+      headers: {
+        ...cors.headers,
+        Location: "/mcp",
+        "Cache-Control": "no-store",
+      },
     });
   }
 
   if (url.pathname === "/mcp") {
-    const auth = await checkBearerAuth(request, origin, env, options.verifyToken);
+    if (!cors.allowed) {
+      return jsonResponse(
+        {
+          error: "origin_not_allowed",
+          error_description: "Origin is not permitted by ALLOWED_ORIGINS.",
+        },
+        403,
+        {},
+        cors.headers
+      );
+    }
+
+    const auth = await checkBearerAuth(request, origin, env, options.verifyToken, cors.headers);
     if (!auth.ok) {
       return auth.response;
     }
@@ -657,7 +768,8 @@ export async function handleWorkerRequest(
       return jsonResponse(
         { error: "method_not_allowed", error_description: "Use HTTP POST with JSON-RPC 2.0 payload." },
         405,
-        { Allow: "POST, OPTIONS" }
+        { Allow: "POST, OPTIONS" },
+        cors.headers
       );
     }
 
@@ -665,27 +777,27 @@ export async function handleWorkerRequest(
     try {
       payload = await request.json();
     } catch {
-      return jsonResponse(rpcError(null, -32700, "Invalid JSON payload"), 400);
+      return jsonResponse(rpcError(null, -32700, "Invalid JSON payload"), 400, {}, cors.headers);
     }
 
     if (Array.isArray(payload)) {
       if (payload.length === 0) {
-        return jsonResponse(rpcError(null, -32600, "Empty batch request"), 400);
+        return jsonResponse(rpcError(null, -32600, "Empty batch request"), 400, {}, cors.headers);
       }
       const results = (await Promise.all(payload.map((m) => handleRpcMessage(m, fetchFn)))).filter(
         (item): item is JsonRpcResponse => item !== null
       );
       if (results.length === 0) {
-        return new Response(null, { status: 202, headers: CORS_HEADERS });
+        return new Response(null, { status: 202, headers: cors.headers });
       }
-      return jsonResponse(results, 200);
+      return jsonResponse(results, 200, {}, cors.headers);
     }
 
     const result = await handleRpcMessage(payload, fetchFn);
     if (result === null) {
-      return new Response(null, { status: 202, headers: CORS_HEADERS });
+      return new Response(null, { status: 202, headers: cors.headers });
     }
-    return jsonResponse(result, 200);
+    return jsonResponse(result, 200, {}, cors.headers);
   }
 
   return jsonResponse(
@@ -698,7 +810,9 @@ export async function handleWorkerRequest(
         "GET /health",
       ],
     },
-    404
+    404,
+    {},
+    cors.headers
   );
 }
 
