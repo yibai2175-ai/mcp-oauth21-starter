@@ -7,6 +7,7 @@
  * 4. OAuth 2.1 401 WWW-Authenticate challenge when REQUIRE_AUTH=1 (missing token, invalid token, valid token)
  * 5. PKCE S256 (RFC 7636) including Appendix B official test vector, round-trip, and negative cases
  * 6. Wave 47 & Wave 67 probe/CORS hardening: trailing-slash 308 relative Location (/mcp), ALLOWED_ORIGINS allow/deny (403 origin_not_allowed + Vary: Origin + CLI no-Origin passthrough), Access-Control-Allow-Headers (Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID), and Access-Control-Expose-Headers (Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version)
+ * 7. Wave 85 SSRF & OAuth URL validation parity: classifyBlockedSsrfHost, validateOAuthConfigUrls, ALLOW_PRIVATE_OAUTH_URLS=1 opt-in, and RFC 9728 metadata enforcement on both Node & Worker
  *
  * Run: node test/selftest.mjs
  */
@@ -20,6 +21,8 @@ import {
   createPkcePair as nodeCreatePkcePair,
   computePkceChallengeS256 as nodeComputePkce,
   verifyPkceS256 as nodeVerifyPkce,
+  classifyBlockedSsrfHost as nodeClassifyBlockedSsrfHost,
+  validateOAuthConfigUrls as nodeValidateOAuthConfigUrls,
 } from "../node-server/server.mjs";
 import {
   handleWorkerRequest,
@@ -29,6 +32,8 @@ import {
   createPkcePair as workerCreatePkcePair,
   computePkceChallengeS256 as workerComputePkce,
   verifyPkceS256 as workerVerifyPkce,
+  classifyBlockedSsrfHost as workerClassifyBlockedSsrfHost,
+  validateOAuthConfigUrls as workerValidateOAuthConfigUrls,
 } from "../cloudflare-worker/src/index.ts";
 
 // Official RFC 7636 Appendix B test vector
@@ -514,6 +519,194 @@ async function runAllowlistSuite(label, sendRequest, defaultOrigins, parseOrigin
   });
 }
 
+async function runSsrfValidationSuite(label, classifyHost, validateUrls, sendWithEnv) {
+  await test(`${label}: classifyBlockedSsrfHost blocks IMDS 169.254/16, obfuscated IPv4, and cloud metadata hosts`, async () => {
+    assert.equal(classifyHost("169.254.169.254"), "imds-link-local");
+    assert.equal(classifyHost("169.254.0.1"), "imds-link-local");
+    assert.equal(classifyHost("http://169.254.169.254/latest/meta-data/"), "imds-link-local");
+    assert.equal(classifyHost("2852039166"), "imds-link-local");
+    assert.equal(classifyHost("0xa9fea9fe"), "imds-link-local");
+    assert.equal(classifyHost("0251.0376.0251.0376"), "imds-link-local");
+    assert.equal(classifyHost("metadata.google.internal"), "cloud-metadata-host");
+    assert.equal(classifyHost("foo.metadata.google.internal"), "cloud-metadata-host");
+    assert.equal(classifyHost("metadata.goog"), "cloud-metadata-host");
+    assert.equal(classifyHost("instance-data"), "cloud-metadata-host");
+    assert.equal(classifyHost("instance-data.ec2.internal"), "cloud-metadata-host");
+  });
+
+  await test(`${label}: classifyBlockedSsrfHost blocks RFC 1918 and CGNAT 100.64/10 while sparing adjacent public IPs`, async () => {
+    assert.equal(classifyHost("10.0.0.1"), "rfc1918-private");
+    assert.equal(classifyHost("10.1"), "rfc1918-private");
+    assert.equal(classifyHost("172.16.0.1"), "rfc1918-private");
+    assert.equal(classifyHost("172.31.255.254"), "rfc1918-private");
+    assert.equal(classifyHost("192.168.1.1"), "rfc1918-private");
+    assert.equal(classifyHost("100.64.0.1"), "cgnat-rfc6598");
+    assert.equal(classifyHost("100.127.255.254"), "cgnat-rfc6598");
+    assert.equal(classifyHost("172.15.255.254"), null);
+    assert.equal(classifyHost("172.32.0.1"), null);
+    assert.equal(classifyHost("100.63.255.254"), null);
+    assert.equal(classifyHost("100.128.0.1"), null);
+  });
+
+  await test(`${label}: classifyBlockedSsrfHost blocks dotted and hex IPv4-mapped IPv6 incl. loopback bypass`, async () => {
+    assert.equal(classifyHost("::ffff:169.254.169.254"), "ipv4-mapped-ipv6:imds-link-local");
+    assert.equal(classifyHost("[::ffff:a9fe:a9fe]"), "ipv4-mapped-ipv6:imds-link-local");
+    assert.equal(classifyHost("http://[::ffff:169.254.169.254]/"), "ipv4-mapped-ipv6:imds-link-local");
+    assert.equal(classifyHost("::ffff:127.0.0.1"), "ipv4-mapped-ipv6:loopback-bypass");
+    assert.equal(classifyHost("[::ffff:7f00:1]"), "ipv4-mapped-ipv6:loopback-bypass");
+    assert.equal(classifyHost("::ffff:10.0.0.1"), "ipv4-mapped-ipv6:rfc1918-private");
+    assert.equal(classifyHost("::ffff:100.64.0.1"), "ipv4-mapped-ipv6:cgnat-rfc6598");
+    assert.equal(classifyHost("::ffff:1.1.1.1"), null);
+    assert.equal(classifyHost("[::ffff:101:101]"), null);
+  });
+
+  await test(`${label}: classifyBlockedSsrfHost blocks RFC 6052 NAT64 64:ff9b::/96 private targets and spares public NAT64`, async () => {
+    assert.equal(classifyHost("64:ff9b::169.254.169.254"), "nat64-rfc6052:imds-link-local");
+    assert.equal(classifyHost("[64:ff9b::a9fe:a9fe]"), "nat64-rfc6052:imds-link-local");
+    assert.equal(classifyHost("64:ff9b::127.0.0.1"), "nat64-rfc6052:loopback-bypass");
+    assert.equal(classifyHost("[64:ff9b::7f00:1]"), "nat64-rfc6052:loopback-bypass");
+    assert.equal(classifyHost("64:ff9b::10.0.0.1"), "nat64-rfc6052:rfc1918-private");
+    assert.equal(classifyHost("64:ff9b::192.168.1.1"), "nat64-rfc6052:rfc1918-private");
+    assert.equal(classifyHost("[64:ff9b::101:101]"), null);
+  });
+
+  await test(`${label}: classifyBlockedSsrfHost blocks IPv6 ULA, link-local (+ zone IDs), and unspecified 0.0.0.0/[::]`, async () => {
+    assert.equal(classifyHost("fc00::1"), "ipv6-ula");
+    assert.equal(classifyHost("fd00:ec2::254"), "ipv6-ula");
+    assert.equal(classifyHost("fe80::1"), "ipv6-link-local");
+    assert.equal(classifyHost("febf::1"), "ipv6-link-local");
+    assert.equal(classifyHost("fe80::1%eth0"), "ipv6-link-local");
+    assert.equal(classifyHost("http://[fe80::1%eth0]:8080/mcp"), "ipv6-link-local");
+    assert.equal(classifyHost("http://[fe80::1%25eth0]/mcp"), "ipv6-link-local");
+    assert.equal(classifyHost("fec0::1"), null);
+    assert.equal(classifyHost("0.0.0.0"), "unspecified-ipv4");
+    assert.equal(classifyHost("0.1.2.3"), "unspecified-ipv4");
+    assert.equal(classifyHost("0"), "unspecified-ipv4");
+    assert.equal(classifyHost("[::]"), "unspecified-ipv6");
+    assert.equal(classifyHost("[0:0:0:0:0:0:0:0]"), "unspecified-ipv6");
+  });
+
+  await test(`${label}: classifyBlockedSsrfHost spares dev loopback and public HTTPS hosts`, async () => {
+    for (const allowed of [
+      "localhost",
+      "dev.localhost",
+      "http://localhost:8787/mcp",
+      "127.0.0.1",
+      "http://127.0.0.1:8787/mcp",
+      "[::1]",
+      "http://[::1]:8787/mcp",
+      "https://auth.example.com",
+      "https://api.stripe.com/v1",
+      "1.1.1.1",
+    ]) {
+      assert.equal(classifyHost(allowed), null, `expected allowed for ${allowed}`);
+    }
+  });
+
+  await test(`${label}: validateOAuthConfigUrls accepts dev loopback and public HTTPS URLs`, async () => {
+    const res1 = validateUrls({
+      resourceUrl: "https://mcp.example.com/mcp",
+      issuerUrl: "https://auth.example.com",
+    });
+    assert.equal(res1.ok, true);
+    assert.deepEqual(res1.errors, []);
+
+    const res2 = validateUrls({
+      resourceUrl: "http://127.0.0.1:8787/mcp",
+      issuerUrl: "http://localhost:9000",
+    });
+    assert.equal(res2.ok, true);
+    assert.deepEqual(res2.errors, []);
+
+    const res3 = validateUrls({
+      resourceUrl: "http://[::1]:8787/mcp",
+      issuerUrl: "https://accounts.example.org/oauth",
+    });
+    assert.equal(res3.ok, true);
+    assert.deepEqual(res3.errors, []);
+  });
+
+  await test(`${label}: validateOAuthConfigUrls rejects SSRF targets on resourceUrl and issuerUrl`, async () => {
+    const res = validateUrls({
+      resourceUrl: "http://169.254.169.254/latest/meta-data/",
+      issuerUrl: "https://metadata.google.internal/computeMetadata/v1",
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.errors.length, 2);
+    assert.equal(res.errors[0].field, "resourceUrl");
+    assert.equal(res.errors[0].reason, "imds-link-local");
+    assert.equal(res.errors[1].field, "issuerUrl");
+    assert.equal(res.errors[1].reason, "cloud-metadata-host");
+
+    const zoneRes = validateUrls({
+      resourceUrl: "http://[fe80::1%eth0]:8080/mcp",
+      issuerUrl: "http://100.64.0.1/oauth",
+    });
+    assert.equal(zoneRes.ok, false);
+    assert.equal(zoneRes.errors[0].reason, "ipv6-link-local");
+    assert.equal(zoneRes.errors[1].reason, "cgnat-rfc6598");
+
+    const nat64Res = validateUrls({
+      resourceUrl: "http://[64:ff9b::127.0.0.1]/mcp",
+      issuerUrl: "http://[::ffff:a9fe:a9fe]/",
+    });
+    assert.equal(nat64Res.ok, false);
+    assert.equal(nat64Res.errors[0].reason, "nat64-rfc6052:loopback-bypass");
+    assert.equal(nat64Res.errors[1].reason, "ipv4-mapped-ipv6:imds-link-local");
+  });
+
+  await test(`${label}: validateOAuthConfigUrls rejects credentialed @ URLs and non-http(s) schemes even with allowPrivate`, async () => {
+    const credRes = validateUrls({
+      resourceUrl: "https://claude.ai@169.254.169.254/mcp",
+      issuerUrl: "https://user:pass@auth.example.com",
+      allowPrivate: true,
+    });
+    assert.equal(credRes.ok, false);
+    assert.equal(credRes.errors.length, 2);
+    assert.equal(credRes.errors[0].reason, "credentialed-url");
+    assert.equal(credRes.errors[1].reason, "credentialed-url");
+
+    const schemeRes = validateUrls({
+      resourceUrl: "file:///etc/passwd",
+      issuerUrl: "javascript:alert(1)",
+      allowPrivate: true,
+    });
+    assert.equal(schemeRes.ok, false);
+    assert.equal(schemeRes.errors.length, 2);
+    assert.equal(schemeRes.errors[0].reason, "invalid-scheme");
+    assert.equal(schemeRes.errors[1].reason, "invalid-scheme");
+  });
+
+  await test(`${label}: ALLOW_PRIVATE_OAUTH_URLS=1 opt-in governs RFC 9728 metadata enforcement`, async () => {
+    const optIn = validateUrls({
+      resourceUrl: "http://10.0.0.5:8787/mcp",
+      issuerUrl: "http://169.254.169.254/oauth",
+      allowPrivate: true,
+    });
+    assert.equal(optIn.ok, true);
+    assert.deepEqual(optIn.errors, []);
+
+    const blockedRes = await sendWithEnv({
+      OAUTH_ISSUER: "http://169.254.169.254",
+      MCP_RESOURCE_URL: "http://10.0.0.5/mcp",
+    });
+    assert.equal(blockedRes.status, 500);
+    const blockedBody = await blockedRes.json();
+    assert.equal(blockedBody.error, "invalid_oauth_config");
+    assert.equal(blockedBody.issues.length, 2);
+
+    const allowedRes = await sendWithEnv({
+      ALLOW_PRIVATE_OAUTH_URLS: "1",
+      OAUTH_ISSUER: "http://10.0.0.10:8080",
+      MCP_RESOURCE_URL: "http://10.0.0.5:8787/mcp",
+    });
+    assert.equal(allowedRes.status, 200);
+    const allowedBody = await allowedRes.json();
+    assert.equal(allowedBody.resource, "http://10.0.0.5:8787/mcp");
+    assert.deepEqual(allowedBody.authorization_servers, ["http://10.0.0.10:8080"]);
+  });
+}
+
 async function main() {
   // 1. PKCE S256 tests on both runtimes
   await runPkceTests("node", nodeCreatePkcePair, nodeComputePkce, nodeVerifyPkce);
@@ -676,6 +869,37 @@ async function main() {
     workerDefaultAllowedOrigins,
     workerParseAllowedOrigins,
     workerResolveCorsHeaders
+  );
+
+  // 8. Wave 85 SSRF & OAuth URL validation parity on both runtimes
+  const sendNodeMetadataWithEnv = async (env) => {
+    const srv = createMcpServer({ env, fetchFn: nodeMock.fetchFn });
+    await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      return await fetch(`${origin}/.well-known/oauth-protected-resource`);
+    } finally {
+      await new Promise((resolve) => srv.close(resolve));
+    }
+  };
+  await runSsrfValidationSuite(
+    "node",
+    nodeClassifyBlockedSsrfHost,
+    nodeValidateOAuthConfigUrls,
+    sendNodeMetadataWithEnv
+  );
+
+  const sendWorkerMetadataWithEnv = (env) =>
+    handleWorkerRequest(
+      new Request(`${workerOrigin}/.well-known/oauth-protected-resource`, { method: "GET" }),
+      env,
+      { fetchFn: workerMock.fetchFn }
+    );
+  await runSsrfValidationSuite(
+    "worker",
+    workerClassifyBlockedSsrfHost,
+    workerValidateOAuthConfigUrls,
+    sendWorkerMetadataWithEnv
   );
 
   console.log(`\nALL ${passed} TESTS PASSED`);

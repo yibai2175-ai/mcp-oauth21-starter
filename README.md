@@ -9,7 +9,7 @@ Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK 
 
 - **License:** MIT ([Yibai Studio / ActionBridge Labs](./LICENSE))
 - **Runtime:** Zero npm dependencies — pure Node.js 22+ and Cloudflare Workers Web APIs
-- **Live 5-Tab MCP Playground (`actionbridge-mcp-00069-mmz` — Zero Key, `22` Tools / `44` Presets + 1-Click Markdown Audit Report):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Dogfood Self-Audit (`5,883` tok / `95/100 PASS` / `BURIED_NORMATIVE_CONSTRAINT`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=audit_mcp_token_budget&preset=dogfood) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config) · [Header Auditor](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers) · [Sprint Workbench](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint)
+- **Live 5-Tab MCP Playground (`actionbridge-mcp-00073-9md` — Zero Key, `22` Tools / `44` Presets + 1-Click Markdown Audit Report):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Dogfood Self-Audit (`5,883` tok / `95/100 PASS` / `BURIED_NORMATIVE_CONSTRAINT`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=audit_mcp_token_budget&preset=dogfood) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config) · [Header Auditor](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers) · [Sprint Workbench](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint)
 - **Glama & Sitemap:** [Glama MCP Connector](https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp) · `135` sitemap routes (`60/60` reciprocal `hreflang`)
 - **Companion Probe (`57e4675`):** [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) — 10 core RFC 9728 / OAuth 2.1 checks + 3 advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`, `SSRF_METADATA_TARGET`)
 - **52-Server 2026 Compliance Benchmark (snapshot):** [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/)
@@ -39,7 +39,7 @@ Why start from a verified RFC 9728 + CORS template? On `2026-12-22` we ran a rea
 | Resource | Link |
 | :--- | :--- |
 | **52-Server 2026 Compliance Benchmark Report** | [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/reports/mcp-2026-compliance-benchmark/) |
-| **Live 5-Tab MCP Playground** (`actionbridge-mcp-00069-mmz`, `22` tools / `44` presets, `5,883 tok / 95/100 PASS`, `BURIED_NORMATIVE_CONSTRAINT`) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
+| **Live 5-Tab MCP Playground** (`actionbridge-mcp-00073-9md`, `22` tools / `44` presets, `5,883 tok / 95/100 PASS`, `BURIED_NORMATIVE_CONSTRAINT`) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
 | **Glama MCP Connector** | [glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp](https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp) |
 | **Free Browser Tools (`30/30` EN/JP, incl. #23–#30)** | [PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT/PKCE](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [SSE→HTTP](https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/) · [Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/) |
 | **Companion Probe CLI (`57e4675`, `--markdown` PR gate)** | [`yibai2175-ai/mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`, `SSRF_METADATA_TARGET`) |
@@ -65,7 +65,7 @@ mcp-oauth21-starter/
 │   ├── wrangler.toml
 │   └── package.json
 ├── test/
-│   └── selftest.mjs        # Mock-fetch suite (40 checks: JSON-RPC, RFC 9728, PKCE S256, 308 & CORS allowlist)
+│   └── selftest.mjs        # Mock-fetch suite (60 checks: JSON-RPC, RFC 9728, PKCE S256, 308, CORS allowlist & SSRF guard)
 ├── .mcp.json               # Example Cursor / Claude Code HTTP MCP config
 ├── SKILL.md                # Agent-ready skill instructions
 ├── package.json
@@ -160,7 +160,7 @@ claude mcp add --transport http hn-oauth21-starter http://127.0.0.1:8787/mcp
 
 ```bash
 npm run check   # Syntax check Node (.mjs) and Worker (.ts via --experimental-strip-types)
-npm test        # Offline mock-fetch suite (40/40 tests: MCP JSON-RPC, RFC 9728, 401, PKCE S256, 308 & CORS allowlist)
+npm test        # Offline mock-fetch suite (60/60 tests: MCP JSON-RPC, RFC 9728, 401, PKCE S256, 308, CORS allowlist & SSRF guard)
 ```
 
 ---
@@ -186,10 +186,11 @@ All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHi
 - [x] **RFC 9728 `401 WWW-Authenticate`** challenge returning `resource_metadata="..."` on missing tokens and `error="invalid_token"` on rejected tokens
 - [x] **PKCE `S256` (RFC 7636)** helpers exported in both runtimes (`createPkcePair`, `computePkceChallengeS256`, `verifyPkceS256`) using Web Crypto SHA-256 and constant-time equality
 - [x] **CORS preflight, browser Origin allowlist & exposed headers** (`Access-Control-Allow-Headers: Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID`; `Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version`), optional `ALLOWED_ORIGINS` (e.g. `https://claude.ai,https://chatgpt.com`), open `*` by default so browser MCP clients are not blocked with `403`
+- [x] **SSRF & OAuth URL guard (`classifyBlockedSsrfHost` & `validateOAuthConfigUrls`)** — exported in both Node 22 & Worker runtimes and enforced on `/.well-known/oauth-protected-resource` (plus Node CLI startup). Spares dev loopback (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) and public HTTPS; rejects IMDS `169.254/16` (incl. obfuscated decimal/hex/octal IPv4), cloud metadata hosts, RFC 1918, CGNAT `100.64/10`, dotted/hex IPv4-mapped IPv6, NAT64 `64:ff9b::/96`, IPv6 ULA `fc00::/7`, link-local `fe80::/10` + zone IDs, and unspecified `0.0.0.0`/`[::]` unless `ALLOW_PRIVATE_OAUTH_URLS=1` is set (non-`http(s)` schemes and credentialed `@` URLs are always rejected).
 - [x] **Strict input bounds** (`hits_per_page`, `story_id`, `max_depth`) and `additionalProperties: false` JSON Schemas
-- [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector and `mcp-rfc9728-probe` (`57e4675`) advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`)
+- [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector and `mcp-rfc9728-probe` (`57e4675`) advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`, `SSRF_METADATA_TARGET`)
 
-Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`57e4675`) or test live in the [5-Tab MCP Playground (`actionbridge-mcp-00069-mmz`, `22` tools / `44` presets + 1-click Markdown Audit Report)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
+Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`57e4675`) or test live in the [5-Tab MCP Playground (`actionbridge-mcp-00073-9md`, `22` tools / `44` presets + 1-click Markdown Audit Report)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
 
 ---
 
@@ -202,6 +203,7 @@ Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://githu
 | `OAUTH_SCOPE` | `hn:read` | Space-delimited scopes advertised in metadata and `WWW-Authenticate`. |
 | `OAUTH_ACCESS_TOKEN` | *(unset)* | Optional static Bearer token for local/CI testing when `REQUIRE_AUTH=1`. |
 | `ALLOWED_ORIGINS` | `*` *(open)* | Optional comma-separated Origin allowlist (e.g. `https://claude.ai,https://chatgpt.com`); reflects exact origin with `Vary: Origin`, allows CLI requests with no `Origin` header, and blocks unlisted browser Origins with `403 {"error":"origin_not_allowed"}`. |
+| `ALLOW_PRIVATE_OAUTH_URLS` | `0` | Set to `1` (or `true`) to opt in private/internal `MCP_RESOURCE_URL` or `OAUTH_ISSUER` hosts past `validateOAuthConfigUrls` SSRF checks (non-`http(s)` schemes and credentialed `@` URLs remain blocked). |
 | `MCP_RESOURCE_URL` | `<origin>/mcp` | Override the canonical `resource` identifier in RFC 9728 metadata. |
 | `PUBLIC_ORIGIN` | *(request origin)* | Override the public origin behind a reverse proxy. |
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | Node.js server listen port and bind address. |

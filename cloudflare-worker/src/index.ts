@@ -24,6 +24,7 @@ export interface Env {
   MCP_RESOURCE_URL?: string;
   PUBLIC_ORIGIN?: string;
   ALLOWED_ORIGINS?: string;
+  ALLOW_PRIVATE_OAUTH_URLS?: string;
 }
 
 export interface JsonRpcRequest {
@@ -223,6 +224,338 @@ export async function verifyPkceS256(
 }
 
 // ---------------------------------------------------------------------------
+// SSRF & OAuth URL Validation Helpers (Canonical Parity w/ openapi-to-mcp-ts)
+// ---------------------------------------------------------------------------
+
+export interface OAuthConfigUrlsInput {
+  resourceUrl?: string | null;
+  issuerUrl?: string | null;
+  allowPrivate?: boolean;
+}
+
+export interface OAuthConfigValidationError {
+  field: "resourceUrl" | "issuerUrl";
+  url: string;
+  reason: string;
+  message: string;
+}
+
+export interface OAuthConfigValidationResult {
+  ok: boolean;
+  allowPrivate: boolean;
+  errors: OAuthConfigValidationError[];
+}
+
+const CLOUD_METADATA_HOSTS = new Set<string>([
+  "metadata.google.internal",
+  "metadata.goog",
+  "instance-data",
+  "instance-data.ec2.internal",
+]);
+
+function parseDottedIpv4(value: string): number[] | null {
+  const m = value.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return null;
+  const octets = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return octets;
+}
+
+function parseIpv6Hextets(value: string): number[] | null {
+  const noZone = value.split("%")[0];
+  if (!noZone || !noZone.includes(":")) return null;
+
+  const doubleColonParts = noZone.split("::");
+  if (doubleColonParts.length > 2) return null;
+
+  const parseSide = (side: string, allowIpv4Tail: boolean): number[] | null => {
+    if (!side) return [];
+    const tokens = side.split(":");
+    const out: number[] = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (!tok) return null;
+      if (tok.includes(".")) {
+        if (!allowIpv4Tail || i !== tokens.length - 1) return null;
+        const v4 = parseDottedIpv4(tok);
+        if (!v4) return null;
+        out.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+        out.push(parseInt(tok, 16));
+      }
+    }
+    return out;
+  };
+
+  if (doubleColonParts.length === 2) {
+    const left = parseSide(doubleColonParts[0], false);
+    const right = parseSide(doubleColonParts[1], true);
+    if (!left || !right) return null;
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    return [...left, ...new Array<number>(missing).fill(0), ...right];
+  }
+
+  const all = parseSide(doubleColonParts[0], true);
+  if (!all || all.length !== 8) return null;
+  return all;
+}
+
+function classifyBlockedIpv4Octets(
+  octets: number[],
+  { blockLoopback = false }: { blockLoopback?: boolean } = {}
+): string | null {
+  const [a, b] = octets;
+  if (a === 0) return "unspecified-ipv4";
+  if (blockLoopback && a === 127) return "loopback-bypass";
+  if (a === 10) return "rfc1918-private";
+  if (a === 172 && b >= 16 && b <= 31) return "rfc1918-private";
+  if (a === 192 && b === 168) return "rfc1918-private";
+  if (a === 169 && b === 254) return "imds-link-local";
+  if (a === 100 && b >= 64 && b <= 127) return "cgnat-rfc6598";
+  return null;
+}
+
+function extractRawAuthority(
+  urlStr: string
+): { scheme: string; authority: string; hasAt: boolean; host: string } | null {
+  if (typeof urlStr !== "string") return null;
+  const m = urlStr.trim().match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i);
+  if (!m) return null;
+  const scheme = m[1].toLowerCase();
+  const authority = m[2];
+  const hasAt = authority.includes("@");
+  const hostPort = hasAt ? authority.slice(authority.lastIndexOf("@") + 1) : authority;
+  let host: string;
+  if (hostPort.startsWith("[")) {
+    const endBracket = hostPort.indexOf("]");
+    host = endBracket !== -1 ? hostPort.slice(1, endBracket) : hostPort.slice(1);
+  } else {
+    host = hostPort.replace(/:\d+$/, "");
+  }
+  return { scheme, authority, hasAt, host };
+}
+
+function normalizeSsrfHostInput(hostOrUrl: string): string {
+  if (typeof hostOrUrl !== "string") return "";
+  let raw = hostOrUrl.trim();
+  if (!raw) return "";
+
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+    try {
+      raw = new URL(raw).hostname;
+    } catch {
+      const auth = extractRawAuthority(raw);
+      raw = auth ? auth.host : "";
+    }
+    if (!raw) return "";
+  } else if (!raw.startsWith("[") && /^[^:]+:\d+$/.test(raw)) {
+    raw = raw.slice(0, raw.lastIndexOf(":"));
+  }
+
+  if (raw.startsWith("[") && raw.endsWith("]")) {
+    raw = raw.slice(1, -1);
+  }
+  raw = raw.replace(/\.+$/, "").toLowerCase();
+
+  // Keep IPv6 literals intact (URL() rejects zone IDs like fe80::1%eth0 / %25eth0).
+  if (raw.includes(":")) {
+    return raw;
+  }
+
+  // Normalize non-canonical IPv4 forms (decimal, hex, octal/leading-zero, shorthand like 10.1) via WHATWG URL.
+  const isCanonicalIpv4 = /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(raw);
+  if (!isCanonicalIpv4) {
+    try {
+      const normalized = new URL(`http://${raw}/`).hostname.toLowerCase().replace(/\.+$/, "");
+      if (normalized) return normalized;
+    } catch {
+      // Keep raw value for explicit cloud metadata name checks.
+    }
+  }
+
+  return raw;
+}
+
+/**
+ * Classify a hostname or URL as a blocked non-loopback SSRF target.
+ *
+ * Returns a canonical reason string when blocked, or null when allowed.
+ * Explicitly spares dev loopback (localhost, *.localhost, 127.0.0.1, [::1])
+ * and public hosts (e.g. api.stripe.com, 100.63.255.254, [64:ff9b::101:101]).
+ */
+export function classifyBlockedSsrfHost(hostOrUrl: string): string | null {
+  const host = normalizeSsrfHostInput(hostOrUrl);
+  if (!host) return null;
+
+  // Explicit dev loopback allowlist
+  if (host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1") {
+    return null;
+  }
+
+  // Cloud metadata hostnames
+  if (
+    CLOUD_METADATA_HOSTS.has(host) ||
+    host.endsWith(".metadata.google.internal") ||
+    host.endsWith(".metadata.goog") ||
+    host.endsWith(".instance-data")
+  ) {
+    return "cloud-metadata-host";
+  }
+
+  // IPv4 literal checks
+  const v4 = parseDottedIpv4(host);
+  if (v4) {
+    return classifyBlockedIpv4Octets(v4, { blockLoopback: false });
+  }
+
+  // IPv6 literal checks (handles both Node 22 hex and dotted forms, plus zone IDs)
+  const h = parseIpv6Hextets(host);
+  if (h) {
+    const isAllZero = h.every((part) => part === 0);
+    if (isAllZero) return "unspecified-ipv6";
+
+    const isLoopbackV6 =
+      h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 &&
+      h[4] === 0 && h[5] === 0 && h[6] === 0 && h[7] === 1;
+    if (isLoopbackV6) return null;
+
+    // IPv4-mapped IPv6 ::ffff:0:0/96
+    const isIpv4Mapped =
+      h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 &&
+      h[4] === 0 && h[5] === 0xffff;
+    if (isIpv4Mapped) {
+      const embedded = [(h[6] >> 8) & 0xff, h[6] & 0xff, (h[7] >> 8) & 0xff, h[7] & 0xff];
+      const reason = classifyBlockedIpv4Octets(embedded, { blockLoopback: true });
+      return reason ? `ipv4-mapped-ipv6:${reason}` : null;
+    }
+
+    // RFC 6052 well-known NAT64 prefix 64:ff9b::/96
+    const isNat64 =
+      h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 &&
+      h[3] === 0 && h[4] === 0 && h[5] === 0;
+    if (isNat64) {
+      const embedded = [(h[6] >> 8) & 0xff, h[6] & 0xff, (h[7] >> 8) & 0xff, h[7] & 0xff];
+      const reason = classifyBlockedIpv4Octets(embedded, { blockLoopback: true });
+      return reason ? `nat64-rfc6052:${reason}` : null;
+    }
+
+    // IPv6 Unique Local Address fc00::/7
+    if ((h[0] & 0xfe00) === 0xfc00) return "ipv6-ula";
+
+    // IPv6 Link-Local fe80::/10
+    if ((h[0] & 0xffc0) === 0xfe80) return "ipv6-link-local";
+  }
+
+  return null;
+}
+
+/**
+ * Validate configured OAuth resourceUrl and issuerUrl values against SSRF, scheme, and credentialed URL hazards.
+ * Dev loopback (localhost, *.localhost, 127.0.0.1, [::1]) and public HTTPS URLs are always allowed.
+ * Set allowPrivate: true (or ALLOW_PRIVATE_OAUTH_URLS=1) to permit private/internal SSRF ranges;
+ * non-http(s) schemes and credentialed (@) authorities remain unconditionally rejected.
+ */
+export function validateOAuthConfigUrls({
+  resourceUrl,
+  issuerUrl,
+  allowPrivate = false,
+}: OAuthConfigUrlsInput = {}): OAuthConfigValidationResult {
+  const errors: OAuthConfigValidationError[] = [];
+  const allow = Boolean(allowPrivate);
+  const targets: Array<{ field: "resourceUrl" | "issuerUrl"; value: string | null | undefined }> = [
+    { field: "resourceUrl", value: resourceUrl },
+    { field: "issuerUrl", value: issuerUrl },
+  ];
+
+  for (const { field, value } of targets) {
+    if (value === undefined || value === null || String(value).trim() === "") {
+      continue;
+    }
+    const raw = String(value).trim();
+    const auth = extractRawAuthority(raw);
+    if (!auth || (auth.scheme !== "https" && auth.scheme !== "http")) {
+      errors.push({
+        field,
+        url: raw,
+        reason: "invalid-scheme",
+        message: `Refusing unsafe ${field} URL scheme: ${raw}`,
+      });
+      continue;
+    }
+    if (auth.hasAt) {
+      errors.push({
+        field,
+        url: raw,
+        reason: "credentialed-url",
+        message: `Refusing credentialed ${field} URL authority (@): ${raw}`,
+      });
+      continue;
+    }
+    if (!allow) {
+      const ssrfReason = classifyBlockedSsrfHost(auth.host) || classifyBlockedSsrfHost(raw);
+      if (ssrfReason) {
+        errors.push({
+          field,
+          url: raw,
+          reason: ssrfReason,
+          message: `Refusing blocked SSRF host for ${field} (${ssrfReason}): ${raw}`,
+        });
+        continue;
+      }
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      errors.push({
+        field,
+        url: raw,
+        reason: "invalid-url",
+        message: `Invalid ${field} URL: ${raw}`,
+      });
+      continue;
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      errors.push({
+        field,
+        url: raw,
+        reason: "invalid-scheme",
+        message: `Refusing unsafe ${field} URL scheme: ${parsed.protocol}`,
+      });
+      continue;
+    }
+    if (parsed.username || parsed.password) {
+      errors.push({
+        field,
+        url: raw,
+        reason: "credentialed-url",
+        message: `Refusing credentialed ${field} URL: ${raw}`,
+      });
+      continue;
+    }
+    if (!allow) {
+      const postParseReason = classifyBlockedSsrfHost(parsed.hostname);
+      if (postParseReason) {
+        errors.push({
+          field,
+          url: raw,
+          reason: postParseReason,
+          message: `Refusing blocked SSRF host for ${field} (${postParseReason}): ${raw}`,
+        });
+      }
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    allowPrivate: allow,
+    errors,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // RFC 9728 Metadata & OAuth 2.1 Bearer Enforcement
 // ---------------------------------------------------------------------------
 
@@ -236,6 +569,21 @@ export function buildProtectedResourceMetadata(origin: string, env: Env): Record
   const scope = (env.OAUTH_SCOPE || "hn:read").trim();
   const scopes = scope.split(/\s+/).filter(Boolean);
   const resource = (env.MCP_RESOURCE_URL || `${cleanOrigin}/mcp`).replace(/\/+$/, "");
+
+  const validation = validateOAuthConfigUrls({
+    resourceUrl: resource,
+    issuerUrl: issuer,
+    allowPrivate: isTruthyEnv(env.ALLOW_PRIVATE_OAUTH_URLS),
+  });
+  if (!validation.ok) {
+    const err = new Error(validation.errors.map((e) => e.message).join("; ")) as Error & {
+      code?: string;
+      validation?: OAuthConfigValidationResult;
+    };
+    err.code = "INVALID_OAUTH_CONFIG";
+    err.validation = validation;
+    throw err;
+  }
 
   return {
     resource,
@@ -710,12 +1058,28 @@ export async function handleWorkerRequest(
     (url.pathname === "/.well-known/oauth-protected-resource" ||
       url.pathname === "/.well-known/oauth-protected-resource/mcp")
   ) {
-    return jsonResponse(
-      buildProtectedResourceMetadata(origin, env),
-      200,
-      { "Cache-Control": "public, max-age=300" },
-      cors.headers
-    );
+    try {
+      const metadata = buildProtectedResourceMetadata(origin, env);
+      return jsonResponse(metadata, 200, { "Cache-Control": "public, max-age=300" }, cors.headers);
+    } catch (err) {
+      const typedErr = err as Error & {
+        code?: string;
+        validation?: OAuthConfigValidationResult;
+      };
+      if (typedErr && typedErr.code === "INVALID_OAUTH_CONFIG") {
+        return jsonResponse(
+          {
+            error: "invalid_oauth_config",
+            error_description: "OAuth resource or issuer URL failed SSRF validation.",
+            issues: typedErr.validation?.errors ?? [],
+          },
+          500,
+          {},
+          cors.headers
+        );
+      }
+      throw err;
+    }
   }
 
   if (method === "GET" && url.pathname === "/health") {
