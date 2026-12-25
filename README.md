@@ -9,9 +9,9 @@ Ship a spec-compliant remote MCP server in under 5 minutes without Express, SDK 
 
 - **License:** MIT ([Yibai Studio / ActionBridge Labs](./LICENSE))
 - **Runtime:** Zero npm dependencies — pure Node.js 22+ and Cloudflare Workers Web APIs
-- **Live 5-Tab MCP Playground (`actionbridge-mcp-00053-mfg` — Zero Key, `22` Tools / `44` Presets + 1-Click Markdown Audit Report):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Dogfood Self-Audit (`5,883` tok / `95/100 PASS` / `BURIED_NORMATIVE_CONSTRAINT`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=audit_mcp_token_budget&preset=dogfood) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config) · [Header Auditor](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers) · [Sprint Workbench](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint)
+- **Live 5-Tab MCP Playground (`actionbridge-mcp-00064-lcg` — Zero Key, `22` Tools / `44` Presets + 1-Click Markdown Audit Report):** [JSON-RPC](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Token Optimizer (`-49.7%`/`-65.3%`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer) · [Dogfood Self-Audit (`5,883` tok / `95/100 PASS` / `BURIED_NORMATIVE_CONSTRAINT`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=audit_mcp_token_budget&preset=dogfood) · [Config Builder](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config) · [Header Auditor](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers) · [Sprint Workbench](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint)
 - **Glama & Sitemap:** [Glama MCP Connector](https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp) · `135` sitemap routes (`60/60` reciprocal `hreflang`)
-- **Companion Probe (`3e58d9b`):** [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) — 10 core RFC 9728 / OAuth 2.1 checks + 2 advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`)
+- **Companion Probe (`4a6c31e`):** [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) — 10 core RFC 9728 / OAuth 2.1 checks + 2 advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`)
 - **52-Server 2026 Compliance Benchmark (snapshot):** [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/)
 - **Free Browser Tools (`30/30` EN/JP, incl. #23–#30):** [PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT `aud`/PKCE](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [SSE→HTTP](https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/) · [Scopes](https://yibai2175-ai.github.io/tools/mcp-oauth-scope-matrix-designer/) · [DCR/CIMD](https://yibai2175-ai.github.io/tools/mcp-dcr-cimd-registration-advisor/) · [Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/)
 
@@ -39,12 +39,12 @@ Why start from a verified RFC 9728 + CORS template? On `2026-12-22` we ran a rea
 | Resource | Link |
 | :--- | :--- |
 | **52-Server 2026 Compliance Benchmark Report** | [yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/reports/mcp-2026-compliance-benchmark/) |
-| **Live 5-Tab MCP Playground** (`actionbridge-mcp-00053-mfg`, `22` tools / `44` presets, `5,883 tok / 95/100 PASS`, `BURIED_NORMATIVE_CONSTRAINT`) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
+| **Live 5-Tab MCP Playground** (`actionbridge-mcp-00064-lcg`, `22` tools / `44` presets, `5,883 tok / 95/100 PASS`, `BURIED_NORMATIVE_CONSTRAINT`) | [actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) |
 | **Glama MCP Connector** | [glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp](https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp) |
 | **Free Browser Tools (`30/30` EN/JP, incl. #23–#30)** | [PRM Generator](https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/) · [JWT/PKCE](https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/) · [`stdio`→HTTP](https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/) · [SSE→HTTP](https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/) · [Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/) |
-| **Companion Probe CLI (`3e58d9b`, `--markdown` PR gate)** | [`yibai2175-ai/mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`) |
+| **Companion Probe CLI (`4a6c31e`, `--markdown` PR gate)** | [`yibai2175-ai/mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`) |
 | **Pack 06 `v6.0` — 22 Production MCP Templates (66 Tools)** | [`$19` w/ `MCP19` (reg. `$29`)](https://yibai4.gumroad.com/l/wzhtph) |
-| **All-Access Mega-Bundle `v6.4 Master`** (`438` entries, `$135` value, `67% OFF`) | [`$45` w/ `BUNDLE45` (reg. `$59`)](https://yibai4.gumroad.com/l/hrtmnw) |
+| **All-Access Mega-Bundle** | [`$45` w/ `BUNDLE45` (reg. `$59`)](https://yibai4.gumroad.com/l/hrtmnw) |
 | **48h Done-For-You MCP Migration Sprint** | [`$149` fixed](https://yibai4.gumroad.com/l/tzjabr) |
 
 ---
@@ -65,7 +65,7 @@ mcp-oauth21-starter/
 │   ├── wrangler.toml
 │   └── package.json
 ├── test/
-│   └── selftest.mjs        # Mock-fetch suite (32 checks: JSON-RPC, RFC 9728, PKCE S256, 308 & CORS allowlist)
+│   └── selftest.mjs        # Mock-fetch suite (40 checks: JSON-RPC, RFC 9728, PKCE S256, 308 & CORS allowlist)
 ├── .mcp.json               # Example Cursor / Claude Code HTTP MCP config
 ├── SKILL.md                # Agent-ready skill instructions
 ├── package.json
@@ -160,14 +160,14 @@ claude mcp add --transport http hn-oauth21-starter http://127.0.0.1:8787/mcp
 
 ```bash
 npm run check   # Syntax check Node (.mjs) and Worker (.ts via --experimental-strip-types)
-npm test        # Offline mock-fetch suite (32/32 tests: MCP JSON-RPC, RFC 9728, 401, PKCE S256, 308 & CORS allowlist)
+npm test        # Offline mock-fetch suite (40/40 tests: MCP JSON-RPC, RFC 9728, 401, PKCE S256, 308 & CORS allowlist)
 ```
 
 ---
 
 ## Included Tools (Hacker News Public JSON API)
 
-All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHint: false`) and call `https://hn.algolia.com/api/v1/` with zero API keys required.
+All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHint: false`) and call [`https://hn.algolia.com/api/v1/search?query=mcp&hitsPerPage=1`](https://hn.algolia.com/api/v1/search?query=mcp&hitsPerPage=1) with zero API keys required.
 
 | Tool | Required | Optional Parameters | Description |
 | :--- | :--- | :--- | :--- |
@@ -185,11 +185,11 @@ All three tools are strictly **read-only** (`readOnlyHint: true`, `destructiveHi
 - [x] **`authorization_servers`, `resource`, `scopes_supported`, `bearer_methods_supported: ["header"]`** included in metadata JSON
 - [x] **RFC 9728 `401 WWW-Authenticate`** challenge returning `resource_metadata="..."` on missing tokens and `error="invalid_token"` on rejected tokens
 - [x] **PKCE `S256` (RFC 7636)** helpers exported in both runtimes (`createPkcePair`, `computePkceChallengeS256`, `verifyPkceS256`) using Web Crypto SHA-256 and constant-time equality
-- [x] **CORS preflight, browser Origin allowlist & exposed headers** (`WWW-Authenticate`, `Mcp-Session-Id`), optional `ALLOWED_ORIGINS` (e.g. `https://claude.ai,https://chatgpt.com`), open `*` by default so browser MCP clients are not blocked with `403`
+- [x] **CORS preflight, browser Origin allowlist & exposed headers** (`Access-Control-Allow-Headers: Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID`; `Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version`), optional `ALLOWED_ORIGINS` (e.g. `https://claude.ai,https://chatgpt.com`), open `*` by default so browser MCP clients are not blocked with `403`
 - [x] **Strict input bounds** (`hits_per_page`, `story_id`, `max_depth`) and `additionalProperties: false` JSON Schemas
-- [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector and Wave 47 `mcp-rfc9728-probe` (`3e58d9b`) advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`)
+- [x] **Unit-tested offline** against the official RFC 7636 Appendix B PKCE test vector and `mcp-rfc9728-probe` (`4a6c31e`) advisory checks (`HTTPS_DOWNGRADE_REDIRECT`, `BROWSER_ORIGIN_BLOCKED`)
 
-Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`3e58d9b`) or test live in the [5-Tab MCP Playground (`actionbridge-mcp-00053-mfg`, `22` tools / `44` presets + 1-click Markdown Audit Report)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
+Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe) (`4a6c31e`) or test live in the [5-Tab MCP Playground (`actionbridge-mcp-00064-lcg`, `22` tools / `44` presets + 1-click Markdown Audit Report)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground).
 
 ---
 
@@ -201,7 +201,7 @@ Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://githu
 | `OAUTH_ISSUER` | `https://auth.example.com` | Authorization Server URL published in `authorization_servers`. |
 | `OAUTH_SCOPE` | `hn:read` | Space-delimited scopes advertised in metadata and `WWW-Authenticate`. |
 | `OAUTH_ACCESS_TOKEN` | *(unset)* | Optional static Bearer token for local/CI testing when `REQUIRE_AUTH=1`. |
-| `ALLOWED_ORIGINS` | `*` *(open)* | Optional comma-separated Origin allowlist (e.g. `https://claude.ai,https://chatgpt.com`); reflects exact origin with `Vary: Origin` and blocks unlisted browser Origins with `403`. |
+| `ALLOWED_ORIGINS` | `*` *(open)* | Optional comma-separated Origin allowlist (e.g. `https://claude.ai,https://chatgpt.com`); reflects exact origin with `Vary: Origin`, allows CLI requests with no `Origin` header, and blocks unlisted browser Origins with `403 {"error":"origin_not_allowed"}`. |
 | `MCP_RESOURCE_URL` | `<origin>/mcp` | Override the canonical `resource` identifier in RFC 9728 metadata. |
 | `PUBLIC_ORIGIN` | *(request origin)* | Override the public origin behind a reverse proxy. |
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | Node.js server listen port and bind address. |
@@ -216,7 +216,7 @@ Want to audit your own server? Probe it with [`mcp-rfc9728-probe`](https://githu
 | **Free Starter Pack (`$0+`)** | Colab sampler + MCP audit starter kit + discount codes | **`$0+`** | [Download Free](https://yibai4.gumroad.com/l/adsbb) |
 | **Pack 06 `v6.0` — 22 Production MCP Templates (66 Tools)** | Ready-to-deploy OAuth 2.1 templates (incl. **Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot** & more) with schemas, auth flows & verification suites | **`$19` w/ `MCP19`** *(reg. `$29`)* | [Get Pack 06 v6.0](https://yibai4.gumroad.com/l/wzhtph) |
 | **48h Done-For-You Migration Sprint** | We migrate your Custom GPT / Gemini Gem / static-key OpenAPI tool to a live RFC 9728 OAuth 2.1 Streamable HTTP MCP server in 48 hours | **`$149` fixed** | [Book Sprint](https://yibai4.gumroad.com/l/tzjabr) |
-| **All-Access Mega-Bundle `v6.4 Master`** | `438` entries — Packs 01–06 (22 MCP Templates / 66 Tools + all STEM Suites) | **`$45` w/ `BUNDLE45`** *(`$135` value, `67% OFF`, reg. `$59`)* | [Get Bundle v6.4 Master](https://yibai4.gumroad.com/l/hrtmnw) |
+| **All-Access Mega-Bundle** | Packs 01–06 (22 MCP Templates / 66 Tools + STEM Suites) | **`$45` w/ `BUNDLE45`** *(reg. `$59`)* | [Get All-Access Bundle](https://yibai4.gumroad.com/l/hrtmnw) |
 | **30/30 EN/JP Browser Tools & Guides** | `60` localized pages, `135` sitemap routes (`60/60` reciprocal `hreflang`), incl. #23–#30 ([Readiness Scorecard](https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/)) | **Free** | [EN `/tools/`](https://yibai2175-ai.github.io/tools/) · [&#26085;&#26412;&#35486;](https://yibai2175-ai.github.io/jp/tools/) |
 
 ---

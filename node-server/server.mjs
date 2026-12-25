@@ -589,8 +589,8 @@ export const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
 
 const BASE_CORS_HEADERS = Object.freeze({
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
-  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version",
 });
 
 /**
@@ -612,7 +612,7 @@ export function parseAllowedOrigins(rawValue) {
 
 /**
  * Resolve CORS headers for a request Origin against optional env.ALLOWED_ORIGINS.
- * Always exposes WWW-Authenticate and Mcp-Session-Id.
+ * Always exposes Mcp-Session-Id, WWW-Authenticate, and MCP-Protocol-Version.
  * @param {string | undefined | null} requestOrigin
  * @param {Record<string, string | undefined>} [env]
  */
